@@ -2,6 +2,11 @@
 
 package app.eikon.editor
 
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -46,13 +51,16 @@ private data class ReleaseInfo(
     val notes: String,
     val downloadUrl: String,
     val sizeBytes: Long,
-    val pageUrl: String
+    val pageUrl: String,
+    val title: String = "",
+    val commitSha: String = "",
+    val commitMessage: String = ""
 )
 
 private sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
-    data class UpToDate(val latest: String) : UpdateState
+    data class UpToDate(val latest: String, val release: ReleaseInfo? = null) : UpdateState
     data class Available(val release: ReleaseInfo) : UpdateState
     data class Downloading(val release: ReleaseInfo, val progress: Float) : UpdateState
     data class Ready(val release: ReleaseInfo, val file: File) : UpdateState
@@ -170,6 +178,17 @@ private fun fetchLatestViaApi(): ReleaseInfo {
         else if (name.endsWith(".apk", ignoreCase = true) && fallback == null) fallback = asset
     }
     val asset = chosen ?: fallback ?: error("A versão publicada não traz o arquivo de atualização")
+    val commit = runCatching {
+        val c = openConnection(
+            "https://api.github.com/repos/$UPDATE_REPO/commits/$tag"
+        )
+        val body = c.inputStream.bufferedReader().use { it.readText() }
+        c.disconnect()
+        val cj = JSONObject(body)
+        cj.optString("sha") to cj.optJSONObject("commit")
+            ?.optString("message").orEmpty()
+            .lineSequence().firstOrNull().orEmpty()
+    }.getOrDefault("" to "")
     return ReleaseInfo(
         tag = tag,
         version = tag.removePrefix("v").removePrefix("V"),
@@ -177,7 +196,10 @@ private fun fetchLatestViaApi(): ReleaseInfo {
         downloadUrl = asset.optString("browser_download_url")
             .ifBlank { error("Download indisponível") },
         sizeBytes = asset.optLong("size", -1L),
-        pageUrl = json.optString("html_url")
+        pageUrl = json.optString("html_url"),
+        title = json.optString("name").trim(),
+        commitSha = commit.first,
+        commitMessage = commit.second
     )
 }
 
@@ -310,6 +332,57 @@ private fun formatBytes(bytes: Long): String = when {
 }
 
 @Composable
+private fun ReleaseNotes(release: ReleaseInfo) {
+    if (release.notes.isNotBlank()) {
+        if (release.title.isNotBlank() &&
+            release.title != release.tag
+        ) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                release.title, fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style
+                    .TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            tr("Novidades") + " • " + release.tag,
+            fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            release.notes, fontSize = 13.sp, maxLines = 12,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+    if (release.commitSha.isNotBlank()) {
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Filled.Commit, contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                tr("Último commit") + ": " +
+                    release.commitSha.take(7) +
+                    if (release.commitMessage.isNotBlank()) {
+                        " • " + release.commitMessage
+                    } else "",
+                fontSize = 11.5.sp, maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
 internal fun UpdatesContent() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -327,7 +400,7 @@ internal fun UpdatesContent() {
                     if (release != null && isNewer(release.version, installed)) {
                         UpdateState.Available(release)
                     } else {
-                        UpdateState.UpToDate(release?.version ?: installed)
+                        UpdateState.UpToDate(release?.version ?: installed, release)
                     }
                 },
                 onFailure = { UpdateState.Error(friendlyUpdateError(it)) }
@@ -355,14 +428,24 @@ internal fun UpdatesContent() {
         }
     }
 
-    LaunchedEffect(Unit) { check() }
+    val notificationPermission =
+        androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts
+                .RequestPermission()
+        ) { }
+    LaunchedEffect(Unit) {
+        scheduleUpdateChecks(context)
+        if (Build.VERSION.SDK_INT >= 33) {
+            notificationPermission.launch(
+                android.Manifest.permission.POST_NOTIFICATIONS
+            )
+        }
+        check()
+    }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(
-            tr("Versão instalada: ") + installed,
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(10.dp))
+        EikonBanner(subtitle = tr("Versão instalada: ") + installed)
+        Spacer(Modifier.height(12.dp))
 
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -392,13 +475,9 @@ internal fun UpdatesContent() {
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
                         )
-                        Text(
-                            tr("Versão instalada: ") + installed,
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
+                current.release?.let { ReleaseNotes(it) }
             }
             is UpdateState.Available -> {
                 Text(
@@ -412,13 +491,7 @@ internal fun UpdatesContent() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (current.release.notes.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        current.release.notes, fontSize = 13.sp, maxLines = 8,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                ReleaseNotes(current.release)
                 Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = { haptic(); download(current.release) },
@@ -490,7 +563,7 @@ internal fun UpdatesContent() {
         }
         if (state !is UpdateState.Checking && state !is UpdateState.Downloading) {
             Spacer(Modifier.height(10.dp))
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = { haptic(); check() },
                 modifier = Modifier.fillMaxWidth().height(44.dp),
                 shape = RoundedCornerShape(16.dp)
@@ -500,10 +573,269 @@ internal fun UpdatesContent() {
                 Text(tr("Verificar novamente"))
             }
         }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            tr("Verificar atualizações a cada"),
+            fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
         Spacer(Modifier.height(8.dp))
+        var intervalHours by remember {
+            mutableLongStateOf(
+                context.getSharedPreferences(
+                    "eikon_settings", Context.MODE_PRIVATE
+                ).getLong("update_interval_hours", 5L)
+            )
+        }
+        listOf(
+            1L to "1 hora", 5L to "5 horas", 24L to "1 dia",
+            120L to "5 dias", 168L to "1 semana"
+        ).chunked(3).forEach { rowOptions ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowOptions.forEach { (hours, label) ->
+                    FilterChip(
+                        selected = intervalHours == hours,
+                        onClick = {
+                            haptic()
+                            intervalHours = hours
+                            context.getSharedPreferences(
+                                "eikon_settings",
+                                Context.MODE_PRIVATE
+                            ).edit()
+                                .putLong(
+                                    "update_interval_hours", hours
+                                ).apply()
+                            scheduleUpdateChecks(context)
+                        },
+                        label = {
+                            Text(
+                                tr(label), fontSize = 12.sp,
+                                maxLines = 1,
+                                textAlign = androidx.compose.ui.text
+                                    .style.TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                repeat(3 - rowOptions.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         Text(
             tr("Fonte: github.com/zedisspp/Eikon • arquivo Eikon.apk"),
-            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+
+internal fun updateIntervalMs(context: Context): Long {
+    val hours = context.getSharedPreferences(
+        "eikon_settings", Context.MODE_PRIVATE
+    ).getLong("update_interval_hours", 5L)
+    return hours.coerceIn(1L, 168L) * 60L * 60L * 1000L
+}
+
+internal fun scheduleUpdateChecks(context: Context) {
+    val prefs = context.getSharedPreferences(
+        "eikon_settings", Context.MODE_PRIVATE
+    )
+    val alarm = context.getSystemService(Context.ALARM_SERVICE)
+        as? AlarmManager ?: return
+    val intent = Intent(context, UpdateCheckReceiver::class.java)
+    val pending = PendingIntent.getBroadcast(
+        context, 7107, intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    runCatching {
+        alarm.setInexactRepeating(
+            AlarmManager.RTC_WAKEUP,
+            System.currentTimeMillis() + updateIntervalMs(context),
+            updateIntervalMs(context),
+            pending
+        )
+    }
+    val last = prefs.getLong("last_update_check", 0L)
+    if (System.currentTimeMillis() - last >= updateIntervalMs(context)) {
+        Thread { checkAndNotifyUpdate(context) }.start()
+    }
+}
+
+internal fun checkAndNotifyUpdate(context: Context) {
+    val prefs = context.getSharedPreferences(
+        "eikon_settings", Context.MODE_PRIVATE
+    )
+    prefs.edit()
+        .putLong("last_update_check", System.currentTimeMillis())
+        .apply()
+    val release = runCatching { fetchLatestViaApi() }.getOrNull()
+        ?: return
+    if (!isNewer(release.version, currentVersion(context))) return
+    if (prefs.getString("notified_update_version", "") ==
+        release.version
+    ) return
+    val manager = context.getSystemService(
+        Context.NOTIFICATION_SERVICE
+    ) as? NotificationManager ?: return
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        manager.createNotificationChannel(
+            NotificationChannel(
+                "eikon_updates",
+                "Eikon",
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+        )
+    }
+    val open = PendingIntent.getActivity(
+        context, 7108,
+        Intent(context, MainActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+        ),
+        PendingIntent.FLAG_UPDATE_CURRENT or
+            PendingIntent.FLAG_IMMUTABLE
+    )
+    val notification = android.app.Notification.Builder(
+        context, "eikon_updates"
+    )
+        .setSmallIcon(R.drawable.ic_launcher_foreground)
+        .setContentTitle(
+            tr("Nova versão do Eikon disponível") +
+                ": " + release.version
+        )
+        .setContentText(
+            release.commitMessage.ifBlank {
+                tr("Toque para atualizar")
+            }
+        )
+        .setStyle(
+            android.app.Notification.BigTextStyle().bigText(
+                release.notes.ifBlank {
+                    tr("Toque para atualizar")
+                }
+            )
+        )
+        .setContentIntent(open)
+        .setAutoCancel(true)
+        .build()
+    runCatching { manager.notify(7107, notification) }
+    prefs.edit()
+        .putString("notified_update_version", release.version)
+        .apply()
+}
+
+class UpdateCheckReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val pending = goAsync()
+        Thread {
+            try {
+                checkAndNotifyUpdate(context)
+            } finally {
+                pending.finish()
+            }
+        }.start()
+    }
+}
+
+
+@Composable
+internal fun UpdatePrompt() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val haptic = rememberHapticClick()
+    var release by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var dismissed by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(-1f) }
+    LaunchedEffect(Unit) {
+        val found = runCatching { fetchLatestRelease() }.getOrNull()
+        if (found != null &&
+            isNewer(found.version, currentVersion(context))
+        ) {
+            release = found
+        }
+    }
+    val current = release
+    if (current == null || dismissed) return
+    TouchModalSheet(onDismissRequest = { dismissed = true }) {
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            EikonBanner(
+                subtitle = tr("Nova versão do Eikon disponível") +
+                    ": " + current.version
+            )
+            ReleaseNotes(current)
+            if (progress >= 0f) {
+                Spacer(Modifier.height(14.dp))
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().height(8.dp)
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "${(progress * 100).toInt()}%",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = { haptic(); dismissed = true },
+                    modifier = Modifier.weight(1f).height(50.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) { Text(tr("Depois")) }
+                Button(
+                    onClick = {
+                        haptic()
+                        progress = 0f
+                        scope.launch {
+                            runCatching {
+                                downloadRelease(context, current) {
+                                    progress = it
+                                }
+                            }.onSuccess { file ->
+                                progress = -1f
+                                if (installApk(context, file)) {
+                                    dismissed = true
+                                }
+                            }.onFailure {
+                                progress = -1f
+                                dismissed = true
+                            }
+                        }
+                    },
+                    enabled = progress < 0f,
+                    modifier = Modifier.weight(1f).height(50.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(tr("Atualizar"))
+                }
+            }
+        }
     }
 }

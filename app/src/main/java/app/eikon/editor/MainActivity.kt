@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Construction
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Layers
@@ -52,6 +53,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
@@ -176,6 +178,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         loadImportedFonts(this)
+        scheduleUpdateChecks(this)
         val settingsPrefs =
             getSharedPreferences("eikon_settings", MODE_PRIVATE)
         themeModeState.value = ThemeMode.fromKey(
@@ -913,7 +916,7 @@ private fun Modifier.eikonSheetSurface(
     .clip(shape)
 
 @Composable
-private fun TouchModalSheet(
+internal fun TouchModalSheet(
     onDismissRequest: () -> Unit,
     sheetState: SheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true
@@ -995,6 +998,79 @@ private fun SheetButtonSlot(
 }
 
 @Composable
+internal fun EikonMark(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val bar = h * 0.23f
+        val stem = w * 0.29f
+        drawRect(Color.White, size = androidx.compose.ui.geometry.Size(stem, h))
+        drawRect(Color.White, size = androidx.compose.ui.geometry.Size(w, bar))
+        drawRect(
+            Color.White,
+            topLeft = androidx.compose.ui.geometry.Offset(0f, h - bar),
+            size = androidx.compose.ui.geometry.Size(w, bar)
+        )
+        drawRect(
+            Color(0xFF9A9A9E),
+            topLeft = androidx.compose.ui.geometry.Offset(stem, (h - bar) / 2f),
+            size = androidx.compose.ui.geometry.Size(w * 0.56f, bar)
+        )
+    }
+}
+
+@Composable
+internal fun EikonBanner(
+    modifier: Modifier = Modifier,
+    subtitle: String? = null
+) {
+    Box(
+        modifier.fillMaxWidth().height(116.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.Black)
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(24.dp))
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.26f),
+                        Color.White.copy(alpha = 0.07f),
+                        Color.Transparent
+                    ),
+                    center = androidx.compose.ui.geometry.Offset(
+                        size.width * 0.44f, size.height * 0.5f
+                    ),
+                    radius = size.width * 0.58f
+                )
+            )
+        }
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            EikonMark(Modifier.size(width = 38.dp, height = 44.dp))
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(
+                    tr("Eikon"), fontSize = 27.sp, lineHeight = 30.sp,
+                    fontWeight = FontWeight.Bold, color = Color.White,
+                    maxLines = 1
+                )
+                if (subtitle != null) {
+                    Text(
+                        subtitle, fontSize = 12.sp, lineHeight = 15.sp,
+                        color = Color.White.copy(alpha = 0.70f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun TouchSheet(
     onDismissRequest: () -> Unit,
     title: (@Composable () -> Unit)? = null,
@@ -1023,13 +1099,20 @@ private fun TouchSheet(
                 .padding(bottom = 18.dp)
         ) {
             if (title != null) {
-                CompositionLocalProvider(
-                    LocalTextStyle provides TextStyle(
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                ) { title() }
-                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CompositionLocalProvider(
+                        LocalTextStyle provides TextStyle(
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = androidx.compose.ui.text.style
+                                .TextAlign.Center
+                        )
+                    ) { title() }
+                }
+                Spacer(Modifier.height(14.dp))
             }
             if (text != null) {
                 CompositionLocalProvider(
@@ -1252,6 +1335,7 @@ private fun TouchIndicatorOverlay(
     content: @Composable () -> Unit
 ) {
     val marks = remember { mutableStateListOf<TouchMark>() }
+    LaunchedEffect(enabled) { if (!enabled) marks.clear() }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(marks.isNotEmpty()) {
         while (marks.isNotEmpty()) {
@@ -1726,11 +1810,20 @@ private fun CompactSlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     labelWidth: Dp = 64.dp,
-    valueWidth: Dp = 44.dp
+    valueWidth: Dp = 44.dp,
+    snapStep: Float? = null
 ) {
     val sliderHaptics = rememberHapticSlider()
     var lastSliderStep by remember { mutableStateOf<Int?>(null) }
-    val stepSize = (valueRange.endInclusive - valueRange.start) / 20f
+    val stepSize = snapStep
+        ?: ((valueRange.endInclusive - valueRange.start) / 20f)
+    fun snapped(v: Float): Float {
+        val step = snapStep ?: return v
+        if (step <= 0f) return v
+        val q = valueRange.start +
+            kotlin.math.round((v - valueRange.start) / step) * step
+        return q.coerceIn(valueRange.start, valueRange.endInclusive)
+    }
     val slider: @Composable (Modifier) -> Unit = { sliderModifier ->
         Slider(
             value = if (value.isFinite()) {
@@ -1743,7 +1836,7 @@ private fun CompactSlider(
                 } else 0
                 if (step != lastSliderStep) sliderHaptics()
                 lastSliderStep = step
-                onValueChange(newValue)
+                onValueChange(snapped(newValue))
             },
             valueRange = valueRange,
             modifier = sliderModifier,
@@ -1765,9 +1858,7 @@ private fun CompactSlider(
                 Modifier.size(width = 32.dp, height = 30.dp)
                     .hapticClickable(onClickLabel = tr("Diminuir")) {
                         onValueChange(
-                            (value - stepSize).coerceIn(
-                                valueRange.start, valueRange.endInclusive
-                            )
+                            snapped(value - stepSize)
                         )
                     },
                 contentAlignment = Alignment.Center
@@ -1790,9 +1881,7 @@ private fun CompactSlider(
                 Modifier.size(width = 32.dp, height = 30.dp)
                     .hapticClickable(onClickLabel = tr("Aumentar")) {
                         onValueChange(
-                            (value + stepSize).coerceIn(
-                                valueRange.start, valueRange.endInclusive
-                            )
+                            snapped(value + stepSize)
                         )
                     },
                 contentAlignment = Alignment.Center
@@ -3026,8 +3115,9 @@ private fun EikonApp() {
         )
     }
 
+    val touchIndicatorOn = editor.showTouchIndicator
     SideEffect {
-        TouchIndicatorState.enabled = editor.showTouchIndicator
+        TouchIndicatorState.enabled = touchIndicatorOn
         TouchIndicatorState.accent = Color(editor.colorFg)
     }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -3146,6 +3236,7 @@ private fun EikonApp() {
             )
         }
     }
+    UpdatePrompt()
     LoadingOverlay()
 }
 
@@ -3205,9 +3296,10 @@ private fun PhotoSourceDialog(
                 ) { onInAppGallery() }
             }
         },
-        confirmButton = {},
-        dismissButton = {
-            HapticTextButton(onClick = onDismiss) { Text(tr("Cancelar")) }
+        confirmButton = {
+            HapticFilledTonalButton(onClick = onDismiss) {
+                Text(tr("Cancelar"))
+            }
         }
     )
 }
@@ -3544,10 +3636,15 @@ private fun FontManagerDialog(onDismiss: () -> Unit) {
             )
         },
         text = {
-            Column(
-                Modifier.heightIn(max = 520.dp)
-                    .elasticOverscroll().verticalScroll(rememberScrollState())
-            ) {
+            Column(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .elasticOverscroll()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 14.dp)
+                ) {
                 if (fonts.isEmpty()) {
                     Text(
                         tr("Nenhuma fonte importada ainda. Importe arquivos .ttf, .otf ou um .zip com fontes."),
@@ -3625,10 +3722,40 @@ private fun FontManagerDialog(onDismiss: () -> Unit) {
                         }
                     }
                 }
+                }
+                Box(
+                    Modifier.fillMaxWidth().height(18.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            androidx.compose.ui.graphics.Brush
+                                .verticalGradient(
+                                    listOf(
+                                        eikonSheetColor(),
+                                        Color.Transparent
+                                    )
+                                )
+                        )
+                )
+                Box(
+                    Modifier.fillMaxWidth().height(18.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            androidx.compose.ui.graphics.Brush
+                                .verticalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        eikonSheetColor()
+                                    )
+                                )
+                        )
+                )
+                }
                 if (status != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         tr(status!!), fontSize = 11.5.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -3644,7 +3771,7 @@ private fun FontManagerDialog(onDismiss: () -> Unit) {
                             icon = Icons.Filled.Upload
                         ) {
                             exportNames = selected.toList()
-                            exportLauncher.launch("touch-studio-fontes.zip")
+                            exportLauncher.launch("eikon-fontes.zip")
                         },
                         ChipSpec(
                             "Exportar todas",
@@ -3652,7 +3779,7 @@ private fun FontManagerDialog(onDismiss: () -> Unit) {
                             icon = Icons.Filled.Upload
                         ) {
                             exportNames = null
-                            exportLauncher.launch("touch-studio-fontes.zip")
+                            exportLauncher.launch("eikon-fontes.zip")
                         },
                         ChipSpec(
                             "Compartilhar selecionadas",
@@ -3763,6 +3890,7 @@ private fun HomeScreen(
         )
     }
     var presetName by remember { mutableStateOf("") }
+    var showPresetName by remember { mutableStateOf(false) }
     var newProjectName by remember { mutableStateOf("") }
     var newProjectDpi by remember { mutableIntStateOf(72) }
     fun persistCustomPresets(list: List<Triple<String, Int, Int>>) {
@@ -3906,11 +4034,33 @@ private fun HomeScreen(
 
     @Composable
     fun SectionTitle(text: String) {
-        Text(
-            tr(text), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 14.dp, bottom = 7.dp)
-        )
+        Row(
+            Modifier.fillMaxWidth()
+                .padding(top = 16.dp, bottom = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                Modifier.weight(1f).height(1.dp)
+                    .background(
+                        MaterialTheme.colorScheme.outlineVariant
+                            .copy(alpha = 0.55f)
+                    )
+            )
+            Text(
+                tr(text), fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Box(
+                Modifier.weight(1f).height(1.dp)
+                    .background(
+                        MaterialTheme.colorScheme.outlineVariant
+                            .copy(alpha = 0.55f)
+                    )
+            )
+        }
     }
 
     // Preset card: real surface, visible edge (chanfro) and a miniature
@@ -3920,7 +4070,7 @@ private fun HomeScreen(
     @Composable
     fun SizeCard(
         label: String, w: Int, h: Int, modifier: Modifier = Modifier,
-        selected: Boolean = false
+        selected: Boolean = false, onDelete: (() -> Unit)? = null
     ) {
         Surface(
             shape = RoundedCornerShape(16.dp),
@@ -4216,6 +4366,23 @@ private fun HomeScreen(
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
+                if (onDelete != null) {
+                    Spacer(Modifier.width(4.dp))
+                    HapticIconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(32.dp)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceContainerHigh,
+                                CircleShape
+                            )
+                    ) {
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = tr("Excluir preset"),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -4340,6 +4507,17 @@ private fun HomeScreen(
             thumbHeight: androidx.compose.ui.unit.Dp
         ) {
             val isSelectedProject = project.dirName in selectedProjects
+            val enterAnim = remember(selectedFolder, project.dirName) {
+                Animatable(0f)
+            }
+            LaunchedEffect(selectedFolder, project.dirName) {
+                enterAnim.animateTo(
+                    1f,
+                    androidx.compose.animation.core.spring(
+                        dampingRatio = 0.82f, stiffness = 380f
+                    )
+                )
+            }
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -4349,6 +4527,12 @@ private fun HomeScreen(
                     else MaterialTheme.colorScheme.outlineVariant
                 ),
                 modifier = cardModifier
+                    .graphicsLayer {
+                        val t = enterAnim.value
+                        alpha = t
+                        scaleX = 0.92f + 0.08f * t
+                        scaleY = 0.92f + 0.08f * t
+                    }
                     .clip(RoundedCornerShape(18.dp))
                     .hapticCombinedClickable(
                         onClick = {
@@ -4422,41 +4606,57 @@ private fun HomeScreen(
                         }
                     }
                     Row(
-                        modifier = Modifier.padding(
-                            start = 10.dp, end = 0.dp,
-                            top = 6.dp, bottom = 6.dp
+                        modifier = Modifier.fillMaxWidth().padding(
+                            start = 14.dp, end = 6.dp,
+                            top = 10.dp, bottom = 10.dp
                         ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                tr(project.name), fontSize = 13.sp,
+                                tr(project.name), fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
-                                buildString {
-                                    if (project.width > 0) {
+                            Spacer(Modifier.height(3.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement =
+                                    Arrangement.SpaceBetween,
+                                verticalAlignment =
+                                    Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    buildString {
                                         append(
-                                            "${project.width}×" +
-                                                "${project.height} • "
+                                            dateFormat.format(
+                                                Date(project.modified)
+                                            )
                                         )
-                                    }
-                                    append(
-                                        dateFormat.format(
-                                            Date(project.modified)
-                                        )
+                                        if (project.folder.isNotBlank()) {
+                                            append(
+                                                " • ${project.folder}"
+                                            )
+                                        }
+                                    },
+                                    fontSize = 11.sp, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (project.width > 0) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        "${project.width}×" +
+                                            "${project.height}",
+                                        fontSize = 11.sp, maxLines = 1,
+                                        color = MaterialTheme.colorScheme
+                                            .onSurfaceVariant
                                     )
-                                    if (project.folder.isNotBlank()) {
-                                        append(" • ${project.folder}")
-                                    }
-                                },
-                                fontSize = 10.sp, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme
-                                    .onSurfaceVariant
-                            )
+                                }
+                            }
                         }
                         var cardMenuOpen by remember(project.dirName) {
                             mutableStateOf(false)
@@ -4518,6 +4718,26 @@ private fun HomeScreen(
                                         moveTarget = project
                                     }
                                 )
+                                if (project.folder.isNotBlank()) {
+                                    HapticDropdownMenuItem(
+                                        text = {
+                                            Text(tr("Tirar da pasta"))
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Filled
+                                                    .DriveFileMove,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            cardMenuOpen = false
+                                            moveProjectToFolder(
+                                                project, ""
+                                            )
+                                        }
+                                    )
+                                }
                                 HapticDropdownMenuItem(
                                     text = { Text(tr("Excluir")) },
                                     leadingIcon = {
@@ -4591,8 +4811,15 @@ private fun HomeScreen(
                     )
                 }
             }
+            val shownProjects = if (selectedFolder == null) {
+                localProjects.filter { it.folder.isBlank() }
+            } else if (isFolderLocked(selectedFolder!!)) {
+                emptyList()
+            } else localProjects.filter { it.folder == selectedFolder }
+            var consumedFirstProject = false
             if (allFolders.isNotEmpty()) {
-                allFolders.chunked(2).forEach { rowFolders ->
+                allFolders.chunked(2)
+                    .forEachIndexed { rowIndex, rowFolders ->
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -4898,7 +5125,22 @@ private fun HomeScreen(
                                 }
                             }
                         }
-                        if (rowFolders.size == 1) Spacer(Modifier.weight(1f))
+                        if (rowFolders.size == 1) {
+                            val fillProject =
+                                if (selectedFolder == null &&
+                                    rowIndex ==
+                                    allFolders.chunked(2).lastIndex
+                                ) shownProjects.firstOrNull() else null
+                            if (fillProject != null) {
+                                consumedFirstProject = true
+                                ProjectCard(
+                                    fillProject,
+                                    Modifier.weight(1f), 96.dp
+                                )
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                 }
@@ -4948,29 +5190,19 @@ private fun HomeScreen(
                     }
                 }
             } else {
-                val shownProjects = if (selectedFolder == null) {
-                    localProjects.filter {
-                        it.folder.isBlank() || !isFolderLocked(it.folder)
-                    }
-                } else if (isFolderLocked(selectedFolder!!)) {
-                    emptyList()
-                } else localProjects.filter { it.folder == selectedFolder }
-                if (shownProjects.isEmpty()) {
-                    HintText("Nenhum projeto nesta pasta")
-                } else {
-                    // One project gets a large featured card; with
-                    // 2+ projects all cards are small in the grid.
-                    if (shownProjects.size == 1) {
-                        ProjectCard(
-                            shownProjects.first(),
-                            Modifier.fillMaxWidth(),
-                            200.dp
+                val gridProjects = if (consumedFirstProject) {
+                    shownProjects.drop(1)
+                } else shownProjects
+                if (gridProjects.isEmpty()) {
+                    if (!consumedFirstProject) {
+                        HintText(
+                            if (selectedFolder == null) {
+                                "Nenhum projeto salvo ainda"
+                            } else "Nenhum projeto nesta pasta"
                         )
-                        Spacer(Modifier.height(8.dp))
                     }
-                    (if (shownProjects.size == 1) {
-                        shownProjects.drop(1)
-                    } else shownProjects).chunked(2)
+                } else {
+                    gridProjects.chunked(2)
                         .forEach { rowProjects ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -5417,11 +5649,10 @@ private fun HomeScreen(
                     }
                 }
             },
-            confirmButton = {},
-            dismissButton = {
-                HapticTextButton(onClick = { moveTarget = null }) {
-                    Text(tr("Cancelar"))
-                }
+            confirmButton = {
+                HapticFilledTonalButton(
+                    onClick = { moveTarget = null }
+                ) { Text(tr("Cancelar")) }
             }
         )
     }
@@ -5439,7 +5670,33 @@ private fun HomeScreen(
             onDismissRequest = { propsTarget = null },
             title = { Text(tr("Propriedades do projeto")) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val propThumb = produceState<Bitmap?>(
+                        initialValue = null, project.thumbFile
+                    ) {
+                        value = withContext(Dispatchers.IO) {
+                            loadProjectThumbnail(project.thumbFile)
+                        }
+                    }.value
+                    if (propThumb != null) {
+                        Box(
+                            Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = propThumb.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth(0.72f)
+                                    .heightIn(max = 170.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        MaterialTheme.colorScheme
+                                            .surfaceVariant
+                                    )
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         shape = RoundedCornerShape(16.dp),
                         colors = touchFieldColors(),
@@ -5458,29 +5715,70 @@ private fun HomeScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text(
-                        tr("Criado em") + ": " + if (project.created > 0) {
+                    val propMeta = listOf(
+                        tr("Criado em") to if (project.created > 0) {
                             fullDate.format(Date(project.created))
                         } else tr("antes desta versão"),
-                        fontSize = 12.5.sp
-                    )
-                    Text(
-                        tr("Modificado em") + ": " +
+                        tr("Modificado em") to
                             fullDate.format(Date(project.modified)),
-                        fontSize = 12.5.sp
-                    )
-                    if (project.width > 0) {
-                        Text(
-                            "${project.width} × ${project.height} px",
-                            fontSize = 12.5.sp
-                        )
-                    }
-                    Text(
-                        tr("Pasta") + ": " + project.folder.ifBlank {
+                        tr("Tamanho") to if (project.width > 0) {
+                            "${project.width} × ${project.height} px"
+                        } else "—",
+                        tr("Pasta") to project.folder.ifBlank {
                             tr("Sem pasta")
-                        },
-                        fontSize = 12.5.sp
+                        }
                     )
+                    propMeta.chunked(2).forEach { rowMeta ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement =
+                                Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowMeta.forEach { (label, value) ->
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme
+                                        .surfaceContainerHigh,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        Modifier.fillMaxWidth()
+                                            .padding(
+                                                horizontal = 10.dp,
+                                                vertical = 10.dp
+                                            ),
+                                        horizontalAlignment =
+                                            Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            label, fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow =
+                                                TextOverflow.Ellipsis,
+                                            color = MaterialTheme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                            textAlign = androidx.compose
+                                                .ui.text.style
+                                                .TextAlign.Center
+                                        )
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            value, fontSize = 12.5.sp,
+                                            fontWeight =
+                                                FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow =
+                                                TextOverflow.Ellipsis,
+                                            textAlign = androidx.compose
+                                                .ui.text.style
+                                                .TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -5501,7 +5799,9 @@ private fun HomeScreen(
                 }) { Text(tr("Salvar")) }
             },
             dismissButton = {
-                HapticTextButton(onClick = { propsTarget = null }) {
+                HapticFilledTonalButton(
+                    onClick = { propsTarget = null }
+                ) {
                     Text(tr("Cancelar"))
                 }
             }
@@ -5713,57 +6013,20 @@ private fun HomeScreen(
                                             Arrangement.spacedBy(8.dp)
                                     ) {
                                         rowPresets.forEach { (label, w, h) ->
-                                            Box(Modifier.weight(1f)) {
-                                                SizeCard(
-                                                    label, w, h,
-                                                    Modifier.fillMaxWidth(),
-                                                    selected =
-                                                        w == customWInt &&
-                                                            h == customHInt
-                                                )
-                                                HapticIconButton(
-                                                    onClick = {
-                                                        persistCustomPresets(
-                                                            customPresets
-                                                                .filter {
-                                                                    it != Triple(
-                                                                        label,
-                                                                        w, h
-                                                                    )
-                                                                }
-                                                        )
-                                                    },
-                                                    modifier = Modifier
-                                                        .align(
-                                                            Alignment.TopEnd
-                                                        )
-                                                        .padding(4.dp)
-                                                        .size(28.dp)
-                                                        .background(
-                                                            MaterialTheme
-                                                                .colorScheme
-                                                                .surfaceContainerHigh,
-                                                            CircleShape
-                                                        )
-                                                        .border(
-                                                            1.dp,
-                                                            MaterialTheme
-                                                                .colorScheme
-                                                                .outlineVariant,
-                                                            CircleShape
-                                                        )
-                                                ) {
-                                                    Icon(
-                                                        Icons.Filled.Delete,
-                                                        contentDescription =
-                                                            tr(
-                                                                "Excluir preset"
-                                                            ),
-                                                        modifier =
-                                                            Modifier.size(15.dp)
+                                            SizeCard(
+                                                label, w, h,
+                                                Modifier.weight(1f),
+                                                selected =
+                                                    w == customWInt &&
+                                                        h == customHInt,
+                                                onDelete = {
+                                                    persistCustomPresets(
+                                                        customPresets.filter {
+                                                            it != Triple(label, w, h)
+                                                        }
                                                     )
                                                 }
-                                            }
+                                            )
                                         }
                                         if (rowPresets.size == 1) {
                                             Spacer(Modifier.weight(1f))
@@ -5841,7 +6104,21 @@ private fun HomeScreen(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(
+                    if (!showPresetName) {
+                        HapticFilledTonalButton(
+                            onClick = { showPresetName = true },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.BookmarkAdd,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(tr("Criar preset"), fontSize = 13.sp, maxLines = 1)
+                        }
+                    } else Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
@@ -5869,6 +6146,7 @@ private fun HomeScreen(
                                         Triple(name, w, h)
                                 )
                                 presetName = ""
+                                showPresetName = false
                             },
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.height(52.dp)
@@ -6001,28 +6279,25 @@ private fun HomeScreen(
                     .padding(horizontal = 16.dp)
                     .padding(top = 14.dp, bottom = 104.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
-                        Modifier.size(46.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                        Modifier.size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .background(Color.Black),
                         contentAlignment = Alignment.Center
                     ) {
-                        Image(
-                            painter = painterResource(
-                                R.drawable.ic_launcher_foreground
-                            ),
-                            contentDescription = tr("Eikon"),
-                            modifier = Modifier.size(40.dp)
-                        )
+                        EikonMark(Modifier.size(width = 21.dp, height = 24.dp))
                     }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     Text(
-                        tr("Eikon"), fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        tr("Eikon"), fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 1
                     )
+                    Spacer(Modifier.weight(1f))
+
                     HapticFilledTonalIconButton(
                         onClick = { showProfile = true },
                         modifier = Modifier.size(40.dp)
@@ -6066,7 +6341,7 @@ private fun HomeScreen(
                             )
                         }
                     }
-                }
+                                }
                 Spacer(Modifier.height(12.dp))
                 if (twoColumns) {
                     Row(
@@ -8193,7 +8468,8 @@ private fun SettingsScreen(
         Triple("ferramentas", "Ferramentas e toque", Icons.Filled.Construction),
         Triple("canvas", "Canvas", Icons.Filled.CropSquare),
         Triple("arquivos", "Arquivos", Icons.Filled.Folder),
-        Triple("atualizacoes", "Atualizações", Icons.Filled.SystemUpdate)
+        Triple("atualizacoes", "Atualizações", Icons.Filled.SystemUpdate),
+        Triple("bug", "Reportar bug", Icons.Filled.BugReport)
     )
     val settingsScope = rememberCoroutineScope()
     val wallpaperPicker = rememberLauncherForActivityResult(
@@ -8608,6 +8884,7 @@ private fun SettingsScreen(
                                         editor.showTouchIndicator
                                     ) {
                                         editor.showTouchIndicator = it
+                                        TouchIndicatorState.enabled = it
                                         prefs.edit().putBoolean("touch_indicator", it)
                                             .apply()
                                     }
@@ -8821,6 +9098,7 @@ private fun SettingsScreen(
                                     }
                                 }
                                 "atualizacoes" -> UpdatesContent()
+                                "bug" -> BugReportContent()
                                 else -> Unit
                             }
                         }
@@ -8828,6 +9106,170 @@ private fun SettingsScreen(
                     }
                 }
             }
+    }
+}
+
+@Composable
+private fun BugReportContent() {
+    val context = LocalContext.current
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var photoUri by remember {
+        mutableStateOf<android.net.Uri?>(null)
+    }
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri -> if (uri != null) photoUri = uri }
+    val photoBitmap = remember(photoUri) {
+        photoUri?.let { uri ->
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use {
+                    android.graphics.BitmapFactory.decodeStream(it)
+                }
+            }.getOrNull()
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        OutlinedTextField(
+            shape = RoundedCornerShape(16.dp),
+            colors = touchFieldColors(),
+            value = title,
+            onValueChange = { title = it },
+            label = { Text(tr("Título")) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            shape = RoundedCornerShape(16.dp),
+            colors = touchFieldColors(),
+            value = description,
+            onValueChange = { description = it },
+            label = { Text(tr("Descreva o problema")) },
+            minLines = 4,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (photoBitmap != null) {
+            Box(
+                Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    bitmap = photoBitmap.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth(0.72f)
+                        .heightIn(max = 200.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(Modifier.weight(1f)) {
+                SmallChip(
+                    if (photoUri == null) "Adicionar foto"
+                    else "Trocar foto",
+                    false,
+                    {
+                        photoPicker.launch(
+                            androidx.activity.result
+                                .PickVisualMediaRequest(
+                                    ActivityResultContracts
+                                        .PickVisualMedia.ImageOnly
+                                )
+                        )
+                    },
+                    icon = Icons.Filled.AddPhotoAlternate,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (photoUri != null) {
+                Box(Modifier.weight(1f)) {
+                    SmallChip(
+                        "Remover foto", false,
+                        { photoUri = null },
+                        icon = Icons.Filled.Delete,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+        HapticButton(
+            onClick = {
+                if (title.isBlank() || description.isBlank()) {
+                    android.widget.Toast.makeText(
+                        context,
+                        tr("Preencha o título e a descrição"),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    val version = runCatching {
+                        context.packageManager.getPackageInfo(
+                            context.packageName, 0
+                        ).versionName
+                    }.getOrNull() ?: ""
+                    val intent = android.content.Intent(
+                        android.content.Intent.ACTION_SEND
+                    ).apply {
+                        type = if (photoUri != null) "image/*"
+                        else "message/rfc822"
+                        putExtra(
+                            android.content.Intent.EXTRA_EMAIL,
+                            arrayOf("zedissvfx@gmail.com")
+                        )
+                        putExtra(
+                            android.content.Intent.EXTRA_SUBJECT,
+                            "[Eikon bug] " + title.trim()
+                        )
+                        putExtra(
+                            android.content.Intent.EXTRA_TEXT,
+                            description.trim() +
+                                "\n\nEikon " + version +
+                                " • Android " +
+                                android.os.Build.VERSION.RELEASE +
+                                " • " + android.os.Build.MODEL
+                        )
+                        photoUri?.let { uri ->
+                            putExtra(
+                                android.content.Intent.EXTRA_STREAM,
+                                uri
+                            )
+                            addFlags(
+                                android.content.Intent
+                                    .FLAG_GRANT_READ_URI_PERMISSION
+                            )
+                        }
+                    }
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent.createChooser(
+                                intent, tr("Enviar por email")
+                            )
+                        )
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().height(50.dp)
+        ) {
+            Icon(
+                Icons.Filled.Email, contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(tr("Enviar por email"))
+        }
+        Text(
+            "zedissvfx@gmail.com", fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -10036,9 +10478,30 @@ private fun BottomBar(
                         .hapticClickable { onClick() },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (selected) {
+                    val pillScale by androidx.compose.animation.core
+                        .animateFloatAsState(
+                            if (selected) 1f else 0.8f,
+                            androidx.compose.animation.core.spring(
+                                dampingRatio = 0.7f, stiffness = 420f
+                            ),
+                            label = "dockPill"
+                        )
+                    val pillAlpha by androidx.compose.animation.core
+                        .animateFloatAsState(
+                            if (selected) 1f else 0f,
+                            androidx.compose.animation.core.tween(
+                                animMs(180)
+                            ),
+                            label = "dockPillAlpha"
+                        )
+                    if (pillAlpha > 0.01f) {
                         Box(
                             Modifier.size(width = 44.dp, height = 38.dp)
+                                .graphicsLayer {
+                                    scaleX = pillScale
+                                    scaleY = pillScale
+                                    alpha = pillAlpha
+                                }
                                 .clip(RoundedCornerShape(13.dp))
                                 .background(
                                     MaterialTheme.colorScheme.primaryContainer
@@ -10067,20 +10530,45 @@ private fun BottomBar(
                             )
                         }
                         if (badge > 1) {
+                            val badgePop = remember(badge) {
+                                Animatable(0.6f)
+                            }
+                            LaunchedEffect(badge) {
+                                badgePop.animateTo(
+                                    1f,
+                                    androidx.compose.animation.core
+                                        .spring(
+                                            dampingRatio = 0.55f,
+                                            stiffness = 520f
+                                        )
+                                )
+                            }
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.align(Alignment.TopEnd)
-                                    .padding(top = 3.dp, end = 6.dp)
+                                    .padding(top = 5.dp, end = 9.dp)
+                                    .graphicsLayer {
+                                        scaleX = badgePop.value
+                                        scaleY = badgePop.value
+                                    }
                             ) {
-                                Text(
-                                    "$badge", fontSize = 8.sp,
-                                    lineHeight = 9.sp,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.padding(
-                                        horizontal = 3.dp, vertical = 0.dp
+                                Box(
+                                    Modifier.sizeIn(
+                                        minWidth = 14.dp,
+                                        minHeight = 14.dp
+                                    ).padding(horizontal = 2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        if (badge > 99) "99+" else "$badge",
+                                        fontSize = 7.5.sp,
+                                        lineHeight = 8.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme
+                                            .onPrimary
                                     )
-                                )
+                                }
                             }
                         }
                     }
@@ -10137,9 +10625,9 @@ private fun BottomBar(
                     androidx.compose.material.icons.Icons.Outlined.Layers
             ) { onPanel(Panel.LAYERS) }
             item(
-                Icons.Filled.PhotoLibrary, "Galeria",
+                Icons.Filled.Home, "Início",
                 outlineIcon =
-                    androidx.compose.material.icons.Icons.Outlined.PhotoLibrary
+                    androidx.compose.material.icons.Icons.Outlined.Home
             ) { onHome() }
         }
     }
@@ -14733,47 +15221,90 @@ private fun EffectsPanel(editor: EditorState, onClose: () -> Unit = {}) {
                     )
                 }
                 "Grade" -> Column {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            Triple("Fina", 14f, 1f),
+                            Triple("Média", 28f, 3f),
+                            Triple("Larga", 56f, 5f)
+                        ).forEach { (label, cell, line) ->
+                            Box(Modifier.weight(1f)) {
+                                SmallChip(
+                                    label,
+                                    fx.gridCell == cell &&
+                                        fx.gridLine == line,
+                                    {
+                                        fx.gridCell = cell
+                                        fx.gridLine = line
+                                        changed()
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
                     CompactSlider(
                         "Célula", fx.gridCell, 6f..160f,
                         "${fx.gridCell.roundToInt()} px",
                         { fx.gridCell = it; changed() },
-                        Modifier.fillMaxWidth()
+                        Modifier.fillMaxWidth(), snapStep = 1f
                     )
                     CompactSlider(
                         "Linha", fx.gridLine, 0.5f..24f,
-                        "${fx.gridLine.roundToInt()} px",
+                        "%.1f px".format(fx.gridLine),
                         { fx.gridLine = it; changed() },
-                        Modifier.fillMaxWidth()
+                        Modifier.fillMaxWidth(), snapStep = 0.5f
                     )
                     CompactSlider(
                         "Opacidade", fx.gridOpacity, 0f..1f,
                         "${(fx.gridOpacity * 100).roundToInt()}%",
                         { fx.gridOpacity = it; changed() },
-                        Modifier.fillMaxWidth()
+                        Modifier.fillMaxWidth(), snapStep = 0.01f
                     )
                     CompactSlider(
                         "Ângulo", fx.gridAngle, -90f..90f,
                         "${fx.gridAngle.roundToInt()}°",
                         { fx.gridAngle = it; changed() },
-                        Modifier.fillMaxWidth()
+                        Modifier.fillMaxWidth(), snapStep = 1f
                     )
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(-45f, 0f, 45f).forEach { angle ->
+                            Box(Modifier.weight(1f)) {
+                                SmallChip(
+                                    "${angle.roundToInt()}°",
+                                    fx.gridAngle == angle,
+                                    { fx.gridAngle = angle; changed() },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        tr("Cor"), fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(top = 4.dp, bottom = 4.dp)
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            tr("Cor"), fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant
-                        )
                         listOf(
                             android.graphics.Color.WHITE,
                             android.graphics.Color.BLACK,
                             editor.colorFg, editor.colorBg
                         ).distinct().forEach { color ->
                             Box(
-                                Modifier.size(30.dp)
-                                    .clip(CircleShape)
+                                Modifier.weight(1f).height(34.dp)
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(Color(color))
                                     .border(
                                         if (fx.gridColor == color) 2.dp
@@ -14784,7 +15315,7 @@ private fun EffectsPanel(editor: EditorState, onClose: () -> Unit = {}) {
                                             MaterialTheme.colorScheme
                                                 .outlineVariant
                                         },
-                                        CircleShape
+                                        RoundedCornerShape(12.dp)
                                     )
                                     .hapticClickable {
                                         fx.gridColor = color
@@ -16747,11 +17278,10 @@ private fun LayersPanel(
                         }
                     }
                 },
-                confirmButton = {},
-                dismissButton = {
-                    HapticTextButton(onClick = { smartSelectIndex = null }) {
-                        Text(tr("Cancelar"))
-                    }
+                confirmButton = {
+                    HapticFilledTonalButton(
+                        onClick = { smartSelectIndex = null }
+                    ) { Text(tr("Cancelar")) }
                 }
             )
         }
