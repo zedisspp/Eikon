@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">Setări</string>
+    <string name="appearance">Aspect</string>
+    <string name="theme">Temă</string>
+    <string name="language">Limbă</string>
+    <string name="system_default">Implicit sistem</string>
+    <string name="light">Luminos</string>
+    <string name="dark">Întunecat</string>
+    <string name="layers">Straturi</string>
+    <string name="adjustments">Ajustări</string>
+    <string name="filters">Filtre</string>
+    <string name="history">Istoric</string>
+    <string name="file">Fișier</string>
+    <string name="image">Imagine</string>
+    <string name="layer">Strat</string>
+    <string name="view_touch">Vizualizare și atingere</string>
+    <string name="help">Ajutor</string>
+    <string name="about">Despre</string>
+    <string name="tips">Sfaturi de utilizare</string>
+    <string name="licenses">Licențe</string>
+    <string name="close">Închide</string>
+    <string name="cancel">Anulează</string>
+    <string name="save">Salvează</string>
+    <string name="export">Exportă</string>
+    <string name="open_photo">Deschide fotografia</string>
+    <string name="open_project">Deschide proiectul</string>
+    <string name="new_document">Document nou</string>
+    <string name="create_open">Creează sau deschide</string>
+    <string name="tools_touch">Instrumente și atingere</string>
+    <string name="canvas">Pânză</string>
+    <string name="files">Fișiere</string>
+    <string name="touch_indicator">Indicator de atingere</string>
+    <string name="grid">Grilă</string>
+    <string name="rulers">Rigle</string>
+    <string name="version">Versiunea %1$s</string>
+    <string name="made_by">Creat de Zediss cu ajutorul Muse</string>
+    <string name="home">Acasă</string>
+    <string name="undo">Anulează acțiunea</string>
+    <string name="redo">Refă</string>
+    <string name="fullscreen">Ecran complet</string>
+    <string name="more_options">Mai multe opțiuni</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">Haptic</string>
+    <string name="subtle_vibration">Vibrație subtilă</string>
+</resources>

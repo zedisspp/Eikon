@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">Mga setting</string>
+    <string name="appearance">Hitsura</string>
+    <string name="theme">Tema</string>
+    <string name="language">Wika</string>
+    <string name="system_default">Default ng system</string>
+    <string name="light">Maliwanag</string>
+    <string name="dark">Madilim</string>
+    <string name="layers">Mga layer</string>
+    <string name="adjustments">Mga adjustment</string>
+    <string name="filters">Mga filter</string>
+    <string name="history">Kasaysayan</string>
+    <string name="file">File</string>
+    <string name="image">Larawan</string>
+    <string name="layer">Layer</string>
+    <string name="view_touch">View at touch</string>
+    <string name="help">Tulong</string>
+    <string name="about">Tungkol sa</string>
+    <string name="tips">Mga tip sa paggamit</string>
+    <string name="licenses">Mga lisensya</string>
+    <string name="close">Isara</string>
+    <string name="cancel">Kanselahin</string>
+    <string name="save">I-save</string>
+    <string name="export">I-export</string>
+    <string name="open_photo">Buksan ang larawan</string>
+    <string name="open_project">Buksan ang proyekto</string>
+    <string name="new_document">Bagong dokumento</string>
+    <string name="create_open">Gumawa o buksan</string>
+    <string name="tools_touch">Mga tool at touch</string>
+    <string name="canvas">Canvas</string>
+    <string name="files">Mga file</string>
+    <string name="touch_indicator">Touch indicator</string>
+    <string name="grid">Grid</string>
+    <string name="rulers">Mga ruler</string>
+    <string name="version">Bersyon %1$s</string>
+    <string name="made_by">Ginawa ni Zediss sa tulong ni Muse</string>
+    <string name="home">Home</string>
+    <string name="undo">I-undo</string>
+    <string name="redo">I-redo</string>
+    <string name="fullscreen">Fullscreen</string>
+    <string name="more_options">Higit pang opsyon</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">Haptics</string>
+    <string name="subtle_vibration">Banayad na vibration</string>
+</resources>

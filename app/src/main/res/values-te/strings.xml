@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">సెట్టింగ్‌లు</string>
+    <string name="appearance">రూపం</string>
+    <string name="theme">థీమ్</string>
+    <string name="language">భాష</string>
+    <string name="system_default">సిస్టమ్ డిఫాల్ట్</string>
+    <string name="light">లైట్</string>
+    <string name="dark">డార్క్</string>
+    <string name="layers">పొరలు</string>
+    <string name="adjustments">సర్దుబాట్లు</string>
+    <string name="filters">ఫిల్టర్లు</string>
+    <string name="history">చరిత్ర</string>
+    <string name="file">ఫైల్</string>
+    <string name="image">చిత్రం</string>
+    <string name="layer">పొర</string>
+    <string name="view_touch">వీక్షణ &amp; స్పర్శ</string>
+    <string name="help">సహాయం</string>
+    <string name="about">గురించి</string>
+    <string name="tips">వినియోగ చిట్కాలు</string>
+    <string name="licenses">లైసెన్స్‌లు</string>
+    <string name="close">మూసివేయి</string>
+    <string name="cancel">రద్దు చేయి</string>
+    <string name="save">సేవ్ చేయి</string>
+    <string name="export">ఎగుమతి చేయి</string>
+    <string name="open_photo">ఫోటో తెరువు</string>
+    <string name="open_project">ప్రాజెక్ట్ తెరువు</string>
+    <string name="new_document">కొత్త పత్రం</string>
+    <string name="create_open">సృష్టించు లేదా తెరువు</string>
+    <string name="tools_touch">సాధనాలు &amp; స్పర్శ</string>
+    <string name="canvas">కాన్వాస్</string>
+    <string name="files">ఫైళ్లు</string>
+    <string name="touch_indicator">స్పర్శ సూచిక</string>
+    <string name="grid">గ్రిడ్</string>
+    <string name="rulers">రూలర్లు</string>
+    <string name="version">వెర్షన్ %1$s</string>
+    <string name="made_by">Muse సహాయంతో Zediss రూపొందించారు</string>
+    <string name="home">హోమ్</string>
+    <string name="undo">రద్దు చేయి</string>
+    <string name="redo">మళ్లీ చేయి</string>
+    <string name="fullscreen">పూర్తి స్క్రీన్</string>
+    <string name="more_options">మరిన్ని ఎంపికలు</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">హాప్టిక్స్</string>
+    <string name="subtle_vibration">సున్నితమైన కంపనం</string>
+</resources>

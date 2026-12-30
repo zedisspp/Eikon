@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">設定</string>
+    <string name="appearance">外觀</string>
+    <string name="theme">主題</string>
+    <string name="language">語言</string>
+    <string name="system_default">系統預設</string>
+    <string name="light">淺色</string>
+    <string name="dark">深色</string>
+    <string name="layers">圖層</string>
+    <string name="adjustments">調整</string>
+    <string name="filters">濾鏡</string>
+    <string name="history">歷史記錄</string>
+    <string name="file">檔案</string>
+    <string name="image">影像</string>
+    <string name="layer">圖層</string>
+    <string name="view_touch">檢視與觸控</string>
+    <string name="help">說明</string>
+    <string name="about">關於</string>
+    <string name="tips">使用技巧</string>
+    <string name="licenses">授權</string>
+    <string name="close">關閉</string>
+    <string name="cancel">取消</string>
+    <string name="save">儲存</string>
+    <string name="export">匯出</string>
+    <string name="open_photo">開啟照片</string>
+    <string name="open_project">開啟專案</string>
+    <string name="new_document">新文件</string>
+    <string name="create_open">建立或開啟</string>
+    <string name="tools_touch">工具與觸控</string>
+    <string name="canvas">畫布</string>
+    <string name="files">檔案</string>
+    <string name="touch_indicator">觸控指示器</string>
+    <string name="grid">格線</string>
+    <string name="rulers">尺規</string>
+    <string name="version">版本 %1$s</string>
+    <string name="made_by">由 Zediss 在 Muse 協助下製作</string>
+    <string name="home">首頁</string>
+    <string name="undo">復原</string>
+    <string name="redo">重做</string>
+    <string name="fullscreen">全螢幕</string>
+    <string name="more_options">更多選項</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">觸感回饋</string>
+    <string name="subtle_vibration">輕微振動</string>
+</resources>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">การตั้งค่า</string>
+    <string name="appearance">รูปลักษณ์</string>
+    <string name="theme">ธีม</string>
+    <string name="language">ภาษา</string>
+    <string name="system_default">ค่าเริ่มต้นของระบบ</string>
+    <string name="light">สว่าง</string>
+    <string name="dark">มืด</string>
+    <string name="layers">เลเยอร์</string>
+    <string name="adjustments">การปรับแต่ง</string>
+    <string name="filters">ฟิลเตอร์</string>
+    <string name="history">ประวัติ</string>
+    <string name="file">ไฟล์</string>
+    <string name="image">รูปภาพ</string>
+    <string name="layer">เลเยอร์</string>
+    <string name="view_touch">มุมมองและการสัมผัส</string>
+    <string name="help">ช่วยเหลือ</string>
+    <string name="about">เกี่ยวกับ</string>
+    <string name="tips">เคล็ดลับการใช้งาน</string>
+    <string name="licenses">ใบอนุญาต</string>
+    <string name="close">ปิด</string>
+    <string name="cancel">ยกเลิก</string>
+    <string name="save">บันทึก</string>
+    <string name="export">ส่งออก</string>
+    <string name="open_photo">เปิดรูปภาพ</string>
+    <string name="open_project">เปิดโปรเจกต์</string>
+    <string name="new_document">เอกสารใหม่</string>
+    <string name="create_open">สร้างหรือเปิด</string>
+    <string name="tools_touch">เครื่องมือและการสัมผัส</string>
+    <string name="canvas">แคนวาส</string>
+    <string name="files">ไฟล์</string>
+    <string name="touch_indicator">ตัวบ่งชี้การสัมผัส</string>
+    <string name="grid">เส้นกริด</string>
+    <string name="rulers">ไม้บรรทัด</string>
+    <string name="version">เวอร์ชัน %1$s</string>
+    <string name="made_by">สร้างโดย Zediss ด้วยความช่วยเหลือจาก Muse</string>
+    <string name="home">หน้าแรก</string>
+    <string name="undo">เลิกทำ</string>
+    <string name="redo">ทำซ้ำ</string>
+    <string name="fullscreen">เต็มหน้าจอ</string>
+    <string name="more_options">ตัวเลือกเพิ่มเติม</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">การสั่นตอบสนอง</string>
+    <string name="subtle_vibration">การสั่นแบบเบา</string>
+</resources>

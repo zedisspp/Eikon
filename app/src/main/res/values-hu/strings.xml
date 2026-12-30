@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">Beállítások</string>
+    <string name="appearance">Megjelenés</string>
+    <string name="theme">Téma</string>
+    <string name="language">Nyelv</string>
+    <string name="system_default">Rendszeralapértelmezett</string>
+    <string name="light">Világos</string>
+    <string name="dark">Sötét</string>
+    <string name="layers">Rétegek</string>
+    <string name="adjustments">Beállítások</string>
+    <string name="filters">Szűrők</string>
+    <string name="history">Előzmények</string>
+    <string name="file">Fájl</string>
+    <string name="image">Kép</string>
+    <string name="layer">Réteg</string>
+    <string name="view_touch">Nézet és érintés</string>
+    <string name="help">Súgó</string>
+    <string name="about">Névjegy</string>
+    <string name="tips">Használati tippek</string>
+    <string name="licenses">Licencek</string>
+    <string name="close">Bezárás</string>
+    <string name="cancel">Mégse</string>
+    <string name="save">Mentés</string>
+    <string name="export">Exportálás</string>
+    <string name="open_photo">Fotó megnyitása</string>
+    <string name="open_project">Projekt megnyitása</string>
+    <string name="new_document">Új dokumentum</string>
+    <string name="create_open">Létrehozás vagy megnyitás</string>
+    <string name="tools_touch">Eszközök és érintés</string>
+    <string name="canvas">Vászon</string>
+    <string name="files">Fájlok</string>
+    <string name="touch_indicator">Érintésjelző</string>
+    <string name="grid">Rács</string>
+    <string name="rulers">Vonalzók</string>
+    <string name="version">Verzió: %1$s</string>
+    <string name="made_by">Készítette: Zediss, a Muse segítségével</string>
+    <string name="home">Kezdőlap</string>
+    <string name="undo">Visszavonás</string>
+    <string name="redo">Újra</string>
+    <string name="fullscreen">Teljes képernyő</string>
+    <string name="more_options">További lehetőségek</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">Haptika</string>
+    <string name="subtle_vibration">Finom rezgés</string>
+</resources>

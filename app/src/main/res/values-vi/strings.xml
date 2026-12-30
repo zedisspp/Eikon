@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">Cài đặt</string>
+    <string name="appearance">Giao diện</string>
+    <string name="theme">Chủ đề</string>
+    <string name="language">Ngôn ngữ</string>
+    <string name="system_default">Mặc định hệ thống</string>
+    <string name="light">Sáng</string>
+    <string name="dark">Tối</string>
+    <string name="layers">Lớp</string>
+    <string name="adjustments">Điều chỉnh</string>
+    <string name="filters">Bộ lọc</string>
+    <string name="history">Lịch sử</string>
+    <string name="file">Tệp</string>
+    <string name="image">Hình ảnh</string>
+    <string name="layer">Lớp</string>
+    <string name="view_touch">Xem &amp; chạm</string>
+    <string name="help">Trợ giúp</string>
+    <string name="about">Giới thiệu</string>
+    <string name="tips">Mẹo sử dụng</string>
+    <string name="licenses">Giấy phép</string>
+    <string name="close">Đóng</string>
+    <string name="cancel">Hủy</string>
+    <string name="save">Lưu</string>
+    <string name="export">Xuất</string>
+    <string name="open_photo">Mở ảnh</string>
+    <string name="open_project">Mở dự án</string>
+    <string name="new_document">Tài liệu mới</string>
+    <string name="create_open">Tạo hoặc mở</string>
+    <string name="tools_touch">Công cụ &amp; chạm</string>
+    <string name="canvas">Canvas</string>
+    <string name="files">Tệp</string>
+    <string name="touch_indicator">Chỉ báo chạm</string>
+    <string name="grid">Lưới</string>
+    <string name="rulers">Thước</string>
+    <string name="version">Phiên bản %1$s</string>
+    <string name="made_by">Được tạo bởi Zediss với sự giúp đỡ của Muse</string>
+    <string name="home">Trang chủ</string>
+    <string name="undo">Hoàn tác</string>
+    <string name="redo">Làm lại</string>
+    <string name="fullscreen">Toàn màn hình</string>
+    <string name="more_options">Thêm tùy chọn</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">Rung phản hồi</string>
+    <string name="subtle_vibration">Rung nhẹ</string>
+</resources>

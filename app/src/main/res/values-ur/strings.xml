@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">ترتیبات</string>
+    <string name="appearance">ظاہری شکل</string>
+    <string name="theme">تھیم</string>
+    <string name="language">زبان</string>
+    <string name="system_default">سسٹم ڈیفالٹ</string>
+    <string name="light">روشن</string>
+    <string name="dark">تاریک</string>
+    <string name="layers">تہیں</string>
+    <string name="adjustments">ایڈجسٹمنٹس</string>
+    <string name="filters">فلٹرز</string>
+    <string name="history">تاریخ</string>
+    <string name="file">فائل</string>
+    <string name="image">تصویر</string>
+    <string name="layer">تہہ</string>
+    <string name="view_touch">منظر اور لمس</string>
+    <string name="help">مدد</string>
+    <string name="about">بارے میں</string>
+    <string name="tips">استعمال کے نکات</string>
+    <string name="licenses">لائسنس</string>
+    <string name="close">بند کریں</string>
+    <string name="cancel">منسوخ کریں</string>
+    <string name="save">محفوظ کریں</string>
+    <string name="export">برآمد کریں</string>
+    <string name="open_photo">تصویر کھولیں</string>
+    <string name="open_project">پروجیکٹ کھولیں</string>
+    <string name="new_document">نئی دستاویز</string>
+    <string name="create_open">بنائیں یا کھولیں</string>
+    <string name="tools_touch">اوزار اور لمس</string>
+    <string name="canvas">کینوس</string>
+    <string name="files">فائلیں</string>
+    <string name="touch_indicator">لمس کا اشارہ</string>
+    <string name="grid">گرڈ</string>
+    <string name="rulers">رولرز</string>
+    <string name="version">ورژن %1$s</string>
+    <string name="made_by">Muse کی مدد سے Zediss نے بنایا</string>
+    <string name="home">ہوم</string>
+    <string name="undo">واپس لیں</string>
+    <string name="redo">دوبارہ کریں</string>
+    <string name="fullscreen">فل اسکرین</string>
+    <string name="more_options">مزید اختیارات</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">ہیپٹکس</string>
+    <string name="subtle_vibration">ہلکی وائبریشن</string>
+</resources>

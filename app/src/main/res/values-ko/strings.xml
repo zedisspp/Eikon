@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">설정</string>
+    <string name="appearance">모양</string>
+    <string name="theme">테마</string>
+    <string name="language">언어</string>
+    <string name="system_default">시스템 기본값</string>
+    <string name="light">밝게</string>
+    <string name="dark">어둡게</string>
+    <string name="layers">레이어</string>
+    <string name="adjustments">조정</string>
+    <string name="filters">필터</string>
+    <string name="history">기록</string>
+    <string name="file">파일</string>
+    <string name="image">이미지</string>
+    <string name="layer">레이어</string>
+    <string name="view_touch">보기 및 터치</string>
+    <string name="help">도움말</string>
+    <string name="about">정보</string>
+    <string name="tips">사용 팁</string>
+    <string name="licenses">라이선스</string>
+    <string name="close">닫기</string>
+    <string name="cancel">취소</string>
+    <string name="save">저장</string>
+    <string name="export">내보내기</string>
+    <string name="open_photo">사진 열기</string>
+    <string name="open_project">프로젝트 열기</string>
+    <string name="new_document">새 문서</string>
+    <string name="create_open">만들기 또는 열기</string>
+    <string name="tools_touch">도구 및 터치</string>
+    <string name="canvas">캔버스</string>
+    <string name="files">파일</string>
+    <string name="touch_indicator">터치 표시</string>
+    <string name="grid">격자</string>
+    <string name="rulers">눈금자</string>
+    <string name="version">버전 %1$s</string>
+    <string name="made_by">Zediss가 Muse의 도움으로 만들었습니다</string>
+    <string name="home">홈</string>
+    <string name="undo">실행 취소</string>
+    <string name="redo">다시 실행</string>
+    <string name="fullscreen">전체 화면</string>
+    <string name="more_options">추가 옵션</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">햅틱</string>
+    <string name="subtle_vibration">약한 진동</string>
+</resources>

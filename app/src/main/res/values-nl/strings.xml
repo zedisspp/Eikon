@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">Instellingen</string>
+    <string name="appearance">Uiterlijk</string>
+    <string name="theme">Thema</string>
+    <string name="language">Taal</string>
+    <string name="system_default">Systeemstandaard</string>
+    <string name="light">Licht</string>
+    <string name="dark">Donker</string>
+    <string name="layers">Lagen</string>
+    <string name="adjustments">Aanpassingen</string>
+    <string name="filters">Filters</string>
+    <string name="history">Geschiedenis</string>
+    <string name="file">Bestand</string>
+    <string name="image">Afbeelding</string>
+    <string name="layer">Laag</string>
+    <string name="view_touch">Weergave en aanraking</string>
+    <string name="help">Help</string>
+    <string name="about">Over</string>
+    <string name="tips">Gebruikstips</string>
+    <string name="licenses">Licenties</string>
+    <string name="close">Sluiten</string>
+    <string name="cancel">Annuleren</string>
+    <string name="save">Opslaan</string>
+    <string name="export">Exporteren</string>
+    <string name="open_photo">Foto openen</string>
+    <string name="open_project">Project openen</string>
+    <string name="new_document">Nieuw document</string>
+    <string name="create_open">Maken of openen</string>
+    <string name="tools_touch">Tools en aanraking</string>
+    <string name="canvas">Canvas</string>
+    <string name="files">Bestanden</string>
+    <string name="touch_indicator">Aanraakindicator</string>
+    <string name="grid">Raster</string>
+    <string name="rulers">Linialen</string>
+    <string name="version">Versie %1$s</string>
+    <string name="made_by">Gemaakt door Zediss met hulp van Muse</string>
+    <string name="home">Home</string>
+    <string name="undo">Ongedaan maken</string>
+    <string name="redo">Opnieuw</string>
+    <string name="fullscreen">Volledig scherm</string>
+    <string name="more_options">Meer opties</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">Haptiek</string>
+    <string name="subtle_vibration">Subtiele trilling</string>
+</resources>

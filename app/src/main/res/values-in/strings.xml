@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">Pengaturan</string>
+    <string name="appearance">Tampilan</string>
+    <string name="theme">Tema</string>
+    <string name="language">Bahasa</string>
+    <string name="system_default">Default sistem</string>
+    <string name="light">Terang</string>
+    <string name="dark">Gelap</string>
+    <string name="layers">Lapisan</string>
+    <string name="adjustments">Penyesuaian</string>
+    <string name="filters">Filter</string>
+    <string name="history">Riwayat</string>
+    <string name="file">Berkas</string>
+    <string name="image">Gambar</string>
+    <string name="layer">Lapisan</string>
+    <string name="view_touch">Tampilan &amp; sentuh</string>
+    <string name="help">Bantuan</string>
+    <string name="about">Tentang</string>
+    <string name="tips">Tips penggunaan</string>
+    <string name="licenses">Lisensi</string>
+    <string name="close">Tutup</string>
+    <string name="cancel">Batal</string>
+    <string name="save">Simpan</string>
+    <string name="export">Ekspor</string>
+    <string name="open_photo">Buka foto</string>
+    <string name="open_project">Buka proyek</string>
+    <string name="new_document">Dokumen baru</string>
+    <string name="create_open">Buat atau buka</string>
+    <string name="tools_touch">Alat &amp; sentuh</string>
+    <string name="canvas">Kanvas</string>
+    <string name="files">Berkas</string>
+    <string name="touch_indicator">Indikator sentuh</string>
+    <string name="grid">Kisi</string>
+    <string name="rulers">Penggaris</string>
+    <string name="version">Versi %1$s</string>
+    <string name="made_by">Dibuat oleh Zediss dengan bantuan Muse</string>
+    <string name="home">Beranda</string>
+    <string name="undo">Urungkan</string>
+    <string name="redo">Ulangi</string>
+    <string name="fullscreen">Layar penuh</string>
+    <string name="more_options">Opsi lainnya</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">Haptik</string>
+    <string name="subtle_vibration">Getaran halus</string>
+</resources>

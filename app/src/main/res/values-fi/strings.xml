@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">Asetukset</string>
+    <string name="appearance">Ulkoasu</string>
+    <string name="theme">Teema</string>
+    <string name="language">Kieli</string>
+    <string name="system_default">Järjestelmän oletus</string>
+    <string name="light">Vaalea</string>
+    <string name="dark">Tumma</string>
+    <string name="layers">Tasot</string>
+    <string name="adjustments">Säädöt</string>
+    <string name="filters">Suodattimet</string>
+    <string name="history">Historia</string>
+    <string name="file">Tiedosto</string>
+    <string name="image">Kuva</string>
+    <string name="layer">Taso</string>
+    <string name="view_touch">Näkymä ja kosketus</string>
+    <string name="help">Ohje</string>
+    <string name="about">Tietoja</string>
+    <string name="tips">Käyttövinkit</string>
+    <string name="licenses">Lisenssit</string>
+    <string name="close">Sulje</string>
+    <string name="cancel">Peruuta</string>
+    <string name="save">Tallenna</string>
+    <string name="export">Vie</string>
+    <string name="open_photo">Avaa kuva</string>
+    <string name="open_project">Avaa projekti</string>
+    <string name="new_document">Uusi asiakirja</string>
+    <string name="create_open">Luo tai avaa</string>
+    <string name="tools_touch">Työkalut ja kosketus</string>
+    <string name="canvas">Kangas</string>
+    <string name="files">Tiedostot</string>
+    <string name="touch_indicator">Kosketuksen ilmaisin</string>
+    <string name="grid">Ruudukko</string>
+    <string name="rulers">Viivaimet</string>
+    <string name="version">Versio %1$s</string>
+    <string name="made_by">Tekijä Zediss, apuna Muse</string>
+    <string name="home">Koti</string>
+    <string name="undo">Kumoa</string>
+    <string name="redo">Tee uudelleen</string>
+    <string name="fullscreen">Koko näyttö</string>
+    <string name="more_options">Lisää vaihtoehtoja</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">Haptiikka</string>
+    <string name="subtle_vibration">Hieno värinä</string>
+</resources>

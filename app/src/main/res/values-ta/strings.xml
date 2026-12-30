@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">அமைப்புகள்</string>
+    <string name="appearance">தோற்றம்</string>
+    <string name="theme">தீம்</string>
+    <string name="language">மொழி</string>
+    <string name="system_default">கணினி இயல்புநிலை</string>
+    <string name="light">வெளிச்சம்</string>
+    <string name="dark">இருண்டது</string>
+    <string name="layers">அடுக்குகள்</string>
+    <string name="adjustments">சரிசெய்தல்கள்</string>
+    <string name="filters">வடிகட்டிகள்</string>
+    <string name="history">வரலாறு</string>
+    <string name="file">கோப்பு</string>
+    <string name="image">படம்</string>
+    <string name="layer">அடுக்கு</string>
+    <string name="view_touch">காட்சி மற்றும் தொடுதல்</string>
+    <string name="help">உதவி</string>
+    <string name="about">பற்றி</string>
+    <string name="tips">பயன்பாட்டு குறிப்புகள்</string>
+    <string name="licenses">உரிமங்கள்</string>
+    <string name="close">மூடு</string>
+    <string name="cancel">ரத்து செய்</string>
+    <string name="save">சேமி</string>
+    <string name="export">ஏற்றுமதி</string>
+    <string name="open_photo">புகைப்படத்தைத் திற</string>
+    <string name="open_project">திட்டத்தைத் திற</string>
+    <string name="new_document">புதிய ஆவணம்</string>
+    <string name="create_open">உருவாக்கு அல்லது திற</string>
+    <string name="tools_touch">கருவிகள் மற்றும் தொடுதல்</string>
+    <string name="canvas">கேன்வாஸ்</string>
+    <string name="files">கோப்புகள்</string>
+    <string name="touch_indicator">தொடு காட்டி</string>
+    <string name="grid">கட்டம்</string>
+    <string name="rulers">அளவுகோல்கள்</string>
+    <string name="version">பதிப்பு %1$s</string>
+    <string name="made_by">Muse உதவியுடன் Zediss உருவாக்கியது</string>
+    <string name="home">முகப்பு</string>
+    <string name="undo">செயல்தவிர்</string>
+    <string name="redo">மீண்டும் செய்</string>
+    <string name="fullscreen">முழுத்திரை</string>
+    <string name="more_options">மேலும் விருப்பங்கள்</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">அதிர்வு</string>
+    <string name="subtle_vibration">மென்மையான அதிர்வு</string>
+</resources>

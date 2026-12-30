@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">Impostazioni</string>
+    <string name="appearance">Aspetto</string>
+    <string name="theme">Tema</string>
+    <string name="language">Lingua</string>
+    <string name="system_default">Predefinito di sistema</string>
+    <string name="light">Chiaro</string>
+    <string name="dark">Scuro</string>
+    <string name="layers">Livelli</string>
+    <string name="adjustments">Regolazioni</string>
+    <string name="filters">Filtri</string>
+    <string name="history">Cronologia</string>
+    <string name="file">File</string>
+    <string name="image">Immagine</string>
+    <string name="layer">Livello</string>
+    <string name="view_touch">Vista e tocco</string>
+    <string name="help">Aiuto</string>
+    <string name="about">Informazioni</string>
+    <string name="tips">Consigli d\'uso</string>
+    <string name="licenses">Licenze</string>
+    <string name="close">Chiudi</string>
+    <string name="cancel">Annulla</string>
+    <string name="save">Salva</string>
+    <string name="export">Esporta</string>
+    <string name="open_photo">Apri foto</string>
+    <string name="open_project">Apri progetto</string>
+    <string name="new_document">Nuovo documento</string>
+    <string name="create_open">Crea o apri</string>
+    <string name="tools_touch">Strumenti e tocco</string>
+    <string name="canvas">Tela</string>
+    <string name="files">File</string>
+    <string name="touch_indicator">Indicatore tocco</string>
+    <string name="grid">Griglia</string>
+    <string name="rulers">Righelli</string>
+    <string name="version">Versione %1$s</string>
+    <string name="made_by">Creato da Zediss con l\'aiuto di Muse</string>
+    <string name="home">Home</string>
+    <string name="undo">Annulla</string>
+    <string name="redo">Ripeti</string>
+    <string name="fullscreen">Schermo intero</string>
+    <string name="more_options">Altre opzioni</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">Vibrazione</string>
+    <string name="subtle_vibration">Vibrazione delicata</string>
+</resources>

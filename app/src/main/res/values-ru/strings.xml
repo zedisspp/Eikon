@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">Настройки</string>
+    <string name="appearance">Оформление</string>
+    <string name="theme">Тема</string>
+    <string name="language">Язык</string>
+    <string name="system_default">Системный</string>
+    <string name="light">Светлая</string>
+    <string name="dark">Тёмная</string>
+    <string name="layers">Слои</string>
+    <string name="adjustments">Коррекция</string>
+    <string name="filters">Фильтры</string>
+    <string name="history">История</string>
+    <string name="file">Файл</string>
+    <string name="image">Изображение</string>
+    <string name="layer">Слой</string>
+    <string name="view_touch">Вид и касание</string>
+    <string name="help">Справка</string>
+    <string name="about">О приложении</string>
+    <string name="tips">Советы</string>
+    <string name="licenses">Лицензии</string>
+    <string name="close">Закрыть</string>
+    <string name="cancel">Отмена</string>
+    <string name="save">Сохранить</string>
+    <string name="export">Экспорт</string>
+    <string name="open_photo">Открыть фото</string>
+    <string name="open_project">Открыть проект</string>
+    <string name="new_document">Новый документ</string>
+    <string name="create_open">Создать или открыть</string>
+    <string name="tools_touch">Инструменты и касание</string>
+    <string name="canvas">Холст</string>
+    <string name="files">Файлы</string>
+    <string name="touch_indicator">Индикатор касания</string>
+    <string name="grid">Сетка</string>
+    <string name="rulers">Линейки</string>
+    <string name="version">Версия %1$s</string>
+    <string name="made_by">Сделано Zediss с помощью Muse</string>
+    <string name="home">Главная</string>
+    <string name="undo">Отменить</string>
+    <string name="redo">Повторить</string>
+    <string name="fullscreen">Полный экран</string>
+    <string name="more_options">Ещё</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">Вибрация</string>
+    <string name="subtle_vibration">Лёгкая вибрация</string>
+</resources>

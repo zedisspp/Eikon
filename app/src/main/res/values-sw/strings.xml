@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">Mipangilio</string>
+    <string name="appearance">Mwonekano</string>
+    <string name="theme">Mandhari</string>
+    <string name="language">Lugha</string>
+    <string name="system_default">Chaguo-msingi la mfumo</string>
+    <string name="light">Nyepesi</string>
+    <string name="dark">Giza</string>
+    <string name="layers">Tabaka</string>
+    <string name="adjustments">Marekebisho</string>
+    <string name="filters">Vichujio</string>
+    <string name="history">Historia</string>
+    <string name="file">Faili</string>
+    <string name="image">Picha</string>
+    <string name="layer">Tabaka</string>
+    <string name="view_touch">Mwonekano na mguso</string>
+    <string name="help">Msaada</string>
+    <string name="about">Kuhusu</string>
+    <string name="tips">Vidokezo vya matumizi</string>
+    <string name="licenses">Leseni</string>
+    <string name="close">Funga</string>
+    <string name="cancel">Ghairi</string>
+    <string name="save">Hifadhi</string>
+    <string name="export">Hamisha</string>
+    <string name="open_photo">Fungua picha</string>
+    <string name="open_project">Fungua mradi</string>
+    <string name="new_document">Hati mpya</string>
+    <string name="create_open">Unda au fungua</string>
+    <string name="tools_touch">Zana na mguso</string>
+    <string name="canvas">Turubai</string>
+    <string name="files">Faili</string>
+    <string name="touch_indicator">Kiashiria cha mguso</string>
+    <string name="grid">Gridi</string>
+    <string name="rulers">Rula</string>
+    <string name="version">Toleo %1$s</string>
+    <string name="made_by">Imetengenezwa na Zediss kwa msaada wa Muse</string>
+    <string name="home">Nyumbani</string>
+    <string name="undo">Tendua</string>
+    <string name="redo">Rudia</string>
+    <string name="fullscreen">Skrini nzima</string>
+    <string name="more_options">Chaguo zaidi</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">Mtetemo</string>
+    <string name="subtle_vibration">Mtetemo mdogo</string>
+</resources>

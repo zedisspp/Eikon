@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">Nastavení</string>
+    <string name="appearance">Vzhled</string>
+    <string name="theme">Motiv</string>
+    <string name="language">Jazyk</string>
+    <string name="system_default">Výchozí systémový</string>
+    <string name="light">Světlý</string>
+    <string name="dark">Tmavý</string>
+    <string name="layers">Vrstvy</string>
+    <string name="adjustments">Úpravy</string>
+    <string name="filters">Filtry</string>
+    <string name="history">Historie</string>
+    <string name="file">Soubor</string>
+    <string name="image">Obrázek</string>
+    <string name="layer">Vrstva</string>
+    <string name="view_touch">Zobrazení a dotyk</string>
+    <string name="help">Nápověda</string>
+    <string name="about">O aplikaci</string>
+    <string name="tips">Tipy k používání</string>
+    <string name="licenses">Licence</string>
+    <string name="close">Zavřít</string>
+    <string name="cancel">Zrušit</string>
+    <string name="save">Uložit</string>
+    <string name="export">Exportovat</string>
+    <string name="open_photo">Otevřít fotografii</string>
+    <string name="open_project">Otevřít projekt</string>
+    <string name="new_document">Nový dokument</string>
+    <string name="create_open">Vytvořit nebo otevřít</string>
+    <string name="tools_touch">Nástroje a dotyk</string>
+    <string name="canvas">Plátno</string>
+    <string name="files">Soubory</string>
+    <string name="touch_indicator">Indikátor dotyku</string>
+    <string name="grid">Mřížka</string>
+    <string name="rulers">Pravítka</string>
+    <string name="version">Verze %1$s</string>
+    <string name="made_by">Vytvořil Zediss s pomocí Muse</string>
+    <string name="home">Domů</string>
+    <string name="undo">Zpět</string>
+    <string name="redo">Znovu</string>
+    <string name="fullscreen">Celá obrazovka</string>
+    <string name="more_options">Další možnosti</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">Haptika</string>
+    <string name="subtle_vibration">Jemné vibrace</string>
+</resources>

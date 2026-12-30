@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">सेटिंग</string>
+    <string name="appearance">रूप</string>
+    <string name="theme">थीम</string>
+    <string name="language">भाषा</string>
+    <string name="system_default">सिस्टम डिफ़ॉल्ट</string>
+    <string name="light">हल्का</string>
+    <string name="dark">गहरा</string>
+    <string name="layers">परतें</string>
+    <string name="adjustments">समायोजन</string>
+    <string name="filters">फ़िल्टर</string>
+    <string name="history">इतिहास</string>
+    <string name="file">फ़ाइल</string>
+    <string name="image">छवि</string>
+    <string name="layer">परत</string>
+    <string name="view_touch">दृश्य और स्पर्श</string>
+    <string name="help">सहायता</string>
+    <string name="about">बारे में</string>
+    <string name="tips">उपयोग सुझाव</string>
+    <string name="licenses">लाइसेंस</string>
+    <string name="close">बंद करें</string>
+    <string name="cancel">रद्द करें</string>
+    <string name="save">सहेजें</string>
+    <string name="export">निर्यात</string>
+    <string name="open_photo">फ़ोटो खोलें</string>
+    <string name="open_project">प्रोजेक्ट खोलें</string>
+    <string name="new_document">नया दस्तावेज़</string>
+    <string name="create_open">बनाएँ या खोलें</string>
+    <string name="tools_touch">उपकरण और स्पर्श</string>
+    <string name="canvas">कैनवास</string>
+    <string name="files">फ़ाइलें</string>
+    <string name="touch_indicator">स्पर्श संकेतक</string>
+    <string name="grid">ग्रिड</string>
+    <string name="rulers">रूलर</string>
+    <string name="version">संस्करण %1$s</string>
+    <string name="made_by">Zediss द्वारा Muse की मदद से बनाया गया</string>
+    <string name="home">होम</string>
+    <string name="undo">पूर्ववत</string>
+    <string name="redo">फिर करें</string>
+    <string name="fullscreen">पूर्ण स्क्रीन</string>
+    <string name="more_options">अधिक विकल्प</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">हैप्टिक्स</string>
+    <string name="subtle_vibration">हल्का कंपन</string>
+</resources>

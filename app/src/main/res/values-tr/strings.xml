@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">Ayarlar</string>
+    <string name="appearance">Görünüm</string>
+    <string name="theme">Tema</string>
+    <string name="language">Dil</string>
+    <string name="system_default">Sistem varsayılanı</string>
+    <string name="light">Açık</string>
+    <string name="dark">Koyu</string>
+    <string name="layers">Katmanlar</string>
+    <string name="adjustments">Ayarlamalar</string>
+    <string name="filters">Filtreler</string>
+    <string name="history">Geçmiş</string>
+    <string name="file">Dosya</string>
+    <string name="image">Görüntü</string>
+    <string name="layer">Katman</string>
+    <string name="view_touch">Görünüm ve dokunma</string>
+    <string name="help">Yardım</string>
+    <string name="about">Hakkında</string>
+    <string name="tips">Kullanım ipuçları</string>
+    <string name="licenses">Lisanslar</string>
+    <string name="close">Kapat</string>
+    <string name="cancel">İptal</string>
+    <string name="save">Kaydet</string>
+    <string name="export">Dışa aktar</string>
+    <string name="open_photo">Fotoğraf aç</string>
+    <string name="open_project">Proje aç</string>
+    <string name="new_document">Yeni belge</string>
+    <string name="create_open">Oluştur veya aç</string>
+    <string name="tools_touch">Araçlar ve dokunma</string>
+    <string name="canvas">Tuval</string>
+    <string name="files">Dosyalar</string>
+    <string name="touch_indicator">Dokunma göstergesi</string>
+    <string name="grid">Izgara</string>
+    <string name="rulers">Cetveller</string>
+    <string name="version">Sürüm %1$s</string>
+    <string name="made_by">Muse yardımıyla Zediss tarafından yapıldı</string>
+    <string name="home">Ana sayfa</string>
+    <string name="undo">Geri al</string>
+    <string name="redo">Yinele</string>
+    <string name="fullscreen">Tam ekran</string>
+    <string name="more_options">Diğer seçenekler</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">Dokunsal geri bildirim</string>
+    <string name="subtle_vibration">Hafif titreşim</string>
+</resources>

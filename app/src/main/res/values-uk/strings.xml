@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">Налаштування</string>
+    <string name="appearance">Вигляд</string>
+    <string name="theme">Тема</string>
+    <string name="language">Мова</string>
+    <string name="system_default">За замовчуванням системи</string>
+    <string name="light">Світла</string>
+    <string name="dark">Темна</string>
+    <string name="layers">Шари</string>
+    <string name="adjustments">Коригування</string>
+    <string name="filters">Фільтри</string>
+    <string name="history">Історія</string>
+    <string name="file">Файл</string>
+    <string name="image">Зображення</string>
+    <string name="layer">Шар</string>
+    <string name="view_touch">Перегляд і дотик</string>
+    <string name="help">Довідка</string>
+    <string name="about">Про застосунок</string>
+    <string name="tips">Поради з використання</string>
+    <string name="licenses">Ліцензії</string>
+    <string name="close">Закрити</string>
+    <string name="cancel">Скасувати</string>
+    <string name="save">Зберегти</string>
+    <string name="export">Експортувати</string>
+    <string name="open_photo">Відкрити фото</string>
+    <string name="open_project">Відкрити проєкт</string>
+    <string name="new_document">Новий документ</string>
+    <string name="create_open">Створити або відкрити</string>
+    <string name="tools_touch">Інструменти й дотик</string>
+    <string name="canvas">Полотно</string>
+    <string name="files">Файли</string>
+    <string name="touch_indicator">Індикатор дотику</string>
+    <string name="grid">Сітка</string>
+    <string name="rulers">Лінійки</string>
+    <string name="version">Версія %1$s</string>
+    <string name="made_by">Створено Zediss за допомогою Muse</string>
+    <string name="home">Головна</string>
+    <string name="undo">Скасувати дію</string>
+    <string name="redo">Повторити</string>
+    <string name="fullscreen">На весь екран</string>
+    <string name="more_options">Більше параметрів</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">Тактильний відгук</string>
+    <string name="subtle_vibration">Легка вібрація</string>
+</resources>

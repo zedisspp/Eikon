@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">Innstillinger</string>
+    <string name="appearance">Utseende</string>
+    <string name="theme">Tema</string>
+    <string name="language">Språk</string>
+    <string name="system_default">Systemstandard</string>
+    <string name="light">Lys</string>
+    <string name="dark">Mørk</string>
+    <string name="layers">Lag</string>
+    <string name="adjustments">Justeringer</string>
+    <string name="filters">Filtre</string>
+    <string name="history">Historikk</string>
+    <string name="file">Fil</string>
+    <string name="image">Bilde</string>
+    <string name="layer">Lag</string>
+    <string name="view_touch">Visning og berøring</string>
+    <string name="help">Hjelp</string>
+    <string name="about">Om</string>
+    <string name="tips">Brukstips</string>
+    <string name="licenses">Lisenser</string>
+    <string name="close">Lukk</string>
+    <string name="cancel">Avbryt</string>
+    <string name="save">Lagre</string>
+    <string name="export">Eksporter</string>
+    <string name="open_photo">Åpne bilde</string>
+    <string name="open_project">Åpne prosjekt</string>
+    <string name="new_document">Nytt dokument</string>
+    <string name="create_open">Opprett eller åpne</string>
+    <string name="tools_touch">Verktøy og berøring</string>
+    <string name="canvas">Lerret</string>
+    <string name="files">Filer</string>
+    <string name="touch_indicator">Berøringsindikator</string>
+    <string name="grid">Rutenett</string>
+    <string name="rulers">Linjaler</string>
+    <string name="version">Versjon %1$s</string>
+    <string name="made_by">Laget av Zediss med hjelp fra Muse</string>
+    <string name="home">Hjem</string>
+    <string name="undo">Angre</string>
+    <string name="redo">Gjør om</string>
+    <string name="fullscreen">Fullskjerm</string>
+    <string name="more_options">Flere alternativer</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">Haptikk</string>
+    <string name="subtle_vibration">Subtil vibrasjon</string>
+</resources>

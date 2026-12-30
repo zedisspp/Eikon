@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eikon</string>
+    <string name="settings">הגדרות</string>
+    <string name="appearance">מראה</string>
+    <string name="theme">ערכת נושא</string>
+    <string name="language">שפה</string>
+    <string name="system_default">ברירת מחדל של המערכת</string>
+    <string name="light">בהיר</string>
+    <string name="dark">כהה</string>
+    <string name="layers">שכבות</string>
+    <string name="adjustments">התאמות</string>
+    <string name="filters">מסננים</string>
+    <string name="history">היסטוריה</string>
+    <string name="file">קובץ</string>
+    <string name="image">תמונה</string>
+    <string name="layer">שכבה</string>
+    <string name="view_touch">תצוגה ומגע</string>
+    <string name="help">עזרה</string>
+    <string name="about">אודות</string>
+    <string name="tips">טיפים לשימוש</string>
+    <string name="licenses">רישיונות</string>
+    <string name="close">סגירה</string>
+    <string name="cancel">ביטול</string>
+    <string name="save">שמירה</string>
+    <string name="export">ייצוא</string>
+    <string name="open_photo">פתיחת תמונה</string>
+    <string name="open_project">פתיחת פרויקט</string>
+    <string name="new_document">מסמך חדש</string>
+    <string name="create_open">יצירה או פתיחה</string>
+    <string name="tools_touch">כלים ומגע</string>
+    <string name="canvas">קנבס</string>
+    <string name="files">קבצים</string>
+    <string name="touch_indicator">מחוון מגע</string>
+    <string name="grid">רשת</string>
+    <string name="rulers">סרגלים</string>
+    <string name="version">גרסה %1$s</string>
+    <string name="made_by">נוצר על ידי Zediss בעזרת Muse</string>
+    <string name="home">בית</string>
+    <string name="undo">ביטול פעולה</string>
+    <string name="redo">ביצוע מחדש</string>
+    <string name="fullscreen">מסך מלא</string>
+    <string name="more_options">אפשרויות נוספות</string>
+    <string name="amoled_theme">AMOLED</string>
+    <string name="haptics">רטט</string>
+    <string name="subtle_vibration">רטט עדין</string>
+</resources>
