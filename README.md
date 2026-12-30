@@ -1,131 +1,94 @@
 <div align="center">
 
+<img src="icon-preview.png" width="96" alt="Eikon icon">
+
 # Eikon
 
-**Editor de imagem profissional para Android**
+Image editor for Android.
 
-Camadas, pincéis, máscaras, efeitos, PSD e exportação em alta qualidade —
-numa interface preta, branca e cinza, feita para o toque.
-
-![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.0-000000?style=flat-square)
-![Pacote](https://img.shields.io/badge/pacote-app.eikon.editor-333333?style=flat-square)
+[![Release](https://img.shields.io/github/v/release/zedisspp/Eikon?style=flat-square&color=000000)](https://github.com/zedisspp/Eikon/releases)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-000000?style=flat-square)
+![Kotlin](https://img.shields.io/badge/Kotlin-Compose-000000?style=flat-square)
 
 </div>
 
----
+Eikon is a native Android editor built for design work on a phone: banners,
+thumbnails and social media graphics. Portrait only, touch-first, with a
+black, white and gray interface in light, dark and AMOLED themes.
 
-## O que é
+## Features
 
-O **Eikon** é um editor de imagem nativo para Android (Kotlin + Jetpack
-Compose), pensado para criar banners, thumbnails e artes completas direto no
-celular — com a lógica de um editor profissional de desktop, adaptada para a
-tela em pé e para o dedo.
+- Layers with groups, masks, clipping, blend modes, opacity and layer effects
+- PSD import and export, including groups, masks, effects and smart objects
+- Brushes and eraser with hardness, stabilizer, symmetry and live preview
+- Editable text layers with importable TTF/OTF fonts
+- Transform with scale, rotation, perspective, mesh warp, snap guides and
+  fine nudge controls
+- Filters and adjustments with live preview, re-editable after applying
+- Selection tools and on-device background removal
+- Project gallery with folders, autosave and up to 200 undo steps
+- Export to PNG, JPG, WebP, BMP, PSD, ICO and SVG at original resolution
+- Full backup and restore of projects, settings, fonts and profile
+- Interface in multiple languages, following the system language by default
 
-Identidade própria: monograma **E** branco sobre preto AMOLED, temas claro,
-escuro e AMOLED em preto, branco e cinzas. Sem cores chamativas, sem
-poluição visual.
+## Install
 
-## Destaques
+Download `Eikon.apk` from the
+[latest release](https://github.com/zedisspp/Eikon/releases/latest) and
+install it. Requires Android 8.0 (API 26) or newer.
 
-- **Canvas limpo** — a arte ocupa a tela; painéis flutuantes e menus balão
-  aparecem só quando você chama
-- **Camadas de verdade** — grupos, máscaras, clipping, blend modes,
-  opacidade, efeitos (sombra, brilho, chanfro, contorno, sobreposição),
-  travar alfa, mesclar, duplicar e reordenar arrastando
-- **PSD import/export** — abre PSD com camadas, grupos, máscaras, efeitos e
-  smart objects; exporta PSD editável
-- **Pincéis e borracha** — dezenas de presets com prévia do traço, dureza,
-  suavidade, estabilizador, simetria e tamanho até 800
-- **Texto inteligente** — sempre reeditável, fontes importáveis (TTF/OTF),
-  gerenciador de fontes com favoritos
-- **Filtros, ajustes e efeitos** — prévia em tempo real, reeditáveis depois
-  de aplicados
-- **Seleção e remoção de fundo** — seleção por alfa, seleção inteligente do
-  assunto e remoção de fundo no aparelho
-- **Transformação precisa** — mover, escalar, girar, guias inteligentes de
-  encaixe e setas de ajuste fino
-- **Projetos com autosave** — galeria com pastas, propriedades, duplicar,
-  exportar direto da home e histórico de desfazer de até 200 passos
-- **Exportação** — PNG, JPG, WebP, BMP, PSD, ICO e SVG, no tamanho original
-  e com DPI do projeto
-- **Personalização** — papel de parede da home com ajuste de legibilidade,
-  fonte da interface trocável, ocultar barra de status, modo leve para
-  celulares fracos
-- **Backup completo** — projetos, configurações, fontes, perfil e papel de
-  parede num arquivo só
-- **Vários idiomas** — segue o idioma do celular por padrão
-
-## Requisitos
-
-- Android 8.0 (API 26) ou superior
-- Tela em pé (retrato)
+Updates are also available in the app under **Settings › Updates**.
 
 ## Build
 
-Requer **JDK 17** e **Android SDK 35**. O projeto usa Gradle 8.14.4 e o
-wrapper já vem incluído:
+Requires JDK 17 and Android SDK 35. The Gradle wrapper is included.
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-### Release assinado
-
-A assinatura é lida de variáveis de ambiente — nenhuma senha fica no código:
+Release builds read the signing configuration from environment variables:
 
 ```bash
-export EIKON_KEYSTORE_PATH=/caminho/para/sua.keystore
+export EIKON_KEYSTORE_PATH=/path/to/your.keystore
 export EIKON_KEYSTORE_PASSWORD=...
-export EIKON_KEY_ALIAS=eikon
+export EIKON_KEY_ALIAS=...
 export EIKON_KEY_PASSWORD=...
 ./gradlew assembleRelease
 ```
 
-O APK sai em `app/build/outputs/apk/release/`. **Nunca versione** a keystore
-nem as senhas — o `.gitignore` já bloqueia isso.
+The APK is written to `app/build/outputs/apk/release/`. Keystores and
+passwords are never committed; `.gitignore` blocks them.
 
-## Atualizações pelo app
+## Publishing a release
 
-Em **Configurações › Atualizações**, o Eikon consulta a release mais recente
-deste repositório, baixa o asset **`Eikon.apk`**, confere pacote e assinatura
-e abre o instalador do Android para você confirmar.
+1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
+2. Build the signed release APK and name it exactly `Eikon.apk`.
+3. Create a GitHub release tagged `vX.Y.Z` and attach `Eikon.apk`.
 
-Para publicar uma nova versão:
+The in-app updater checks the latest release of this repository and looks
+for an asset named `Eikon.apk`, so the file name matters.
 
-1. Suba `versionCode` e `versionName` em `app/build.gradle.kts`
-2. Gere o APK de release assinado (acima) e renomeie para **`Eikon.apk`**
-3. No GitHub: **Releases › Draft a new release**, crie a tag `vX.Y.Z`
-   (ex.: `v1.0.0`), escreva as novidades e anexe o **`Eikon.apk`**
-4. **Publish release** — quem tem o app vê a atualização dentro dele
-
-> O nome do arquivo precisa ser exatamente `Eikon.apk`, senão o app não
-> encontra a atualização.
-
-## Estrutura
+## Project layout
 
 ```
 app/src/main/java/app/eikon/editor/
-├── MainActivity.kt   interface (home, editor, painéis, configurações)
-├── Editor.kt         motor do editor (camadas, pincéis, filtros, export)
-├── Psd.kt            importação e exportação PSD
-├── PsdExtra.kt       efeitos e smart objects do PSD
-├── BgRemove.kt       remoção de fundo e seleção inteligente
-├── Packs.kt          packs .eikonpack (paletas, estilos, pincel, tema)
-├── Backup.kt         backup e restauração completos
-├── Updates.kt        atualização pelo GitHub Releases
-├── I18n.kt           traduções da interface
-└── SvgIco.kt         exportação SVG e ICO
+├── MainActivity.kt   UI: home, editor, panels, settings
+├── Editor.kt         editing engine: layers, brushes, filters, export
+├── Psd.kt            PSD import/export
+├── PsdExtra.kt       PSD effects and smart objects
+├── BgRemove.kt       background removal and smart selection
+├── Packs.kt          .eikonpack packs (palettes, styles, brushes, themes)
+├── Backup.kt         backup and restore
+├── Updates.kt        in-app updates via GitHub Releases
+├── I18n.kt           interface translations
+└── SvgIco.kt         SVG and ICO export
 ```
 
-- Pacote: `app.eikon.editor`
-- minSdk 26 · targetSdk 35 · compileSdk 35
-- Versão atual: **1.0.0** (versionCode 1)
+Package `app.eikon.editor` · minSdk 26 · targetSdk 35
 
-## Créditos e licenças
+## Credits
 
-- Fonte da interface: [Inter](https://rsms.me/inter/) (SIL Open Font
-  License 1.1) — ver `INTER-LICENSE.txt`
-- Remoção de fundo: ML Kit (Google)
-- Ícone, nome e interface originais do projeto
+- Interface font: [Inter](https://rsms.me/inter/), SIL Open Font License 1.1
+  (see `INTER-LICENSE.txt`)
+- Background removal: ML Kit by Google
