@@ -10626,6 +10626,8 @@ private fun NudgeButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
     modifier: Modifier = Modifier,
+    onPressStart: () -> Unit = {},
+    onRelease: () -> Unit = {},
     onNudge: () -> Unit
 ) {
     val haptic = rememberHapticClick()
@@ -10639,6 +10641,7 @@ private fun NudgeButton(
                 detectTapGestures(
                     onPress = {
                         haptic()
+                        onPressStart()
                         onNudge()
                         repeatJob?.cancel()
                         repeatJob = scope.launch {
@@ -10655,6 +10658,7 @@ private fun NudgeButton(
                         } finally {
                             repeatJob?.cancel()
                             repeatJob = null
+                            onRelease()
                         }
                     }
                 )
@@ -19964,6 +19968,8 @@ private fun TextEditBar(
         if (editor.textTransforming) transformMode = true
     }
     var textScaleLinked by remember { mutableStateOf(true) }
+    var textFineStep by remember { mutableStateOf(false) }
+    var textNudgeUndoRecorded by remember { mutableStateOf(false) }
     val fontPrefs = remember {
         context.getSharedPreferences(
             "eikon_settings", android.content.Context.MODE_PRIVATE
@@ -20223,33 +20229,42 @@ private fun TextEditBar(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val step = maxOf(10f, editor.docW / 100f)
+                        val step = if (textFineStep) 1f else
+                            maxOf(10f, editor.docW / 100f)
                         listOf(
-                            Icons.Filled.KeyboardArrowLeft to (-step to 0f),
-                            Icons.Filled.KeyboardArrowUp to (0f to -step),
-                            Icons.Filled.KeyboardArrowDown to (0f to step),
-                            Icons.Filled.KeyboardArrowRight to (step to 0f)
-                        ).forEach { (icon, delta) ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier.weight(1f).height(44.dp)
-                                    .hapticClickable {
-                                        editor.moveTextLayer(
-                                            index, delta.first, delta.second, true
-                                        )
-                                    }
-                            ) {
-                                Box(
-                                    Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        icon,
-                                        contentDescription = tr("Mover texto"),
-                                        modifier = Modifier.size(22.dp)
-                                    )
+                            Triple(
+                                Icons.Filled.KeyboardArrowLeft,
+                                "Mover para a esquerda", -step to 0f
+                            ),
+                            Triple(
+                                Icons.Filled.KeyboardArrowUp,
+                                "Mover para cima", 0f to -step
+                            ),
+                            Triple(
+                                Icons.Filled.KeyboardArrowDown,
+                                "Mover para baixo", 0f to step
+                            ),
+                            Triple(
+                                Icons.Filled.KeyboardArrowRight,
+                                "Mover para a direita", step to 0f
+                            )
+                        ).forEach { (icon, description, delta) ->
+                            NudgeButton(
+                                icon,
+                                description,
+                                Modifier.weight(1f),
+                                onPressStart = {
+                                    textNudgeUndoRecorded = false
+                                },
+                                onRelease = {
+                                    textNudgeUndoRecorded = false
                                 }
+                            ) {
+                                editor.moveTextLayer(
+                                    index, delta.first, delta.second,
+                                    !textNudgeUndoRecorded
+                                )
+                                textNudgeUndoRecorded = true
                             }
                         }
                     }
@@ -20262,6 +20277,9 @@ private fun TextEditBar(
                         })
                         SmallChip("Snap", editor.snapEnabled, {
                             editor.snapEnabled = !editor.snapEnabled
+                        })
+                        SmallChip("Passo fino", textFineStep, {
+                            textFineStep = !textFineStep
                         })
                         SmallChip("Inverter horizontal", info.flipH, {
                             editor.applyTextTransform(index) { it.flipH = !it.flipH }
