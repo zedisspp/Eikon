@@ -62,6 +62,19 @@ fun effectsToJson(fx: LayerEffects): JSONObject = JSONObject().apply {
     put("bevelShadowOpacity", fx.bevelShadowOpacity.toDouble())
     put("bevelShadowBlend", fx.bevelShadowBlend.name)
     put("bevelAngle", fx.bevelAngle.toDouble())
+    put("bevelStyle", fx.bevelStyle)
+    put("bevelTechnique", fx.bevelTechnique)
+    put("bevelDepth", fx.bevelDepth.toDouble())
+    put("bevelDirection", fx.bevelDirection)
+    put("bevelSoften", fx.bevelSoften.toDouble())
+    put("bevelAltitude", fx.bevelAltitude.toDouble())
+    put("bevelGlossContour", fx.bevelGlossContour)
+    put("extrusionMaterial", fx.extrusionMaterial)
+    put("extrusionSideColor", fx.extrusionSideColor)
+    put("extrusionLightAngle", fx.extrusionLightAngle.toDouble())
+    put("extrusionLight", fx.extrusionLight.toDouble())
+    put("extrusionGloss", fx.extrusionGloss.toDouble())
+    put("extrusionTaper", fx.extrusionTaper.toDouble())
     put("innerShadowColor", fx.innerShadowColor)
     put("innerShadowOpacity", fx.innerShadowOpacity.toDouble())
     put("innerShadowX", fx.innerShadowX.toDouble())
@@ -158,6 +171,26 @@ fun effectsFromJson(fx: JSONObject): LayerEffects = LayerEffects(
     } catch (_: Exception) { BlendKind.NORMAL },
     innerShadowChoke = fx.optDouble("innerShadowChoke", 0.0).toFloat()
         .coerceIn(0f, 1f),
+    bevelStyle = fx.optInt("bevelStyle", 1).coerceIn(0, 3),
+    bevelTechnique = fx.optInt("bevelTechnique", 0).coerceIn(0, 2),
+    bevelDepth = fx.optDouble("bevelDepth", 100.0).toFloat()
+        .let { if (it.isFinite()) it else 100f }.coerceIn(0f, 1000f),
+    bevelDirection = fx.optInt("bevelDirection", 0).coerceIn(0, 1),
+    bevelSoften = fx.optDouble("bevelSoften", 0.0).toFloat()
+        .let { if (it.isFinite()) it else 0f }.coerceIn(0f, 50f),
+    bevelAltitude = fx.optDouble("bevelAltitude", 30.0).toFloat()
+        .let { if (it.isFinite()) it else 30f }.coerceIn(0f, 90f),
+    bevelGlossContour = fx.optInt("bevelGlossContour", 0).coerceIn(0, 3),
+    extrusionMaterial = fx.optInt("extrusionMaterial", 0).coerceIn(0, 4),
+    extrusionSideColor = fx.optInt("extrusionSideColor", 0),
+    extrusionLightAngle = fx.optDouble("extrusionLightAngle", 120.0).toFloat()
+        .let { if (it.isFinite()) it else 120f }.coerceIn(-180f, 180f),
+    extrusionLight = fx.optDouble("extrusionLight", 0.7).toFloat()
+        .let { if (it.isFinite()) it else 0.7f }.coerceIn(0f, 1f),
+    extrusionGloss = fx.optDouble("extrusionGloss", 0.35).toFloat()
+        .let { if (it.isFinite()) it else 0.35f }.coerceIn(0f, 1f),
+    extrusionTaper = fx.optDouble("extrusionTaper", 0.0).toFloat()
+        .let { if (it.isFinite()) it else 0f }.coerceIn(-0.6f, 0.6f),
     overlayBlend = try {
         BlendKind.valueOf(fx.optString("overlayBlend", "NORMAL"))
     } catch (_: Exception) { BlendKind.NORMAL },

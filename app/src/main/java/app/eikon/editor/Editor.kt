@@ -329,12 +329,51 @@ data class TextInfo(
 
 object FontRegistry {
     val typefaces = mutableMapOf<String, Typeface>()
-    fun register(name: String, typeface: Typeface) {
+
+    var names by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    var recentlyImported by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    fun register(name: String, typeface: Typeface, recent: Boolean = false) {
         typefaces[name] = typeface
+        if (name !in names) {
+            names = (names + name).sortedBy { it.lowercase() }
+        }
+        if (recent) {
+            recentlyImported = (listOf(name) + recentlyImported)
+                .distinct()
+                .filter { it in names }
+        }
     }
+
+    fun replaceNames(loaded: List<String>) {
+        names = loaded.distinct().sortedBy { it.lowercase() }
+        recentlyImported = recentlyImported.filter { it in names }
+    }
+
+    fun markRecent(name: String) {
+        val actual = names.firstOrNull { it.equals(name, ignoreCase = true) }
+            ?: return
+        recentlyImported = (listOf(actual) + recentlyImported).distinct()
+    }
+
+    fun orderedNames(): List<String> =
+        recentlyImported + names.filter { it !in recentlyImported }
+
     fun get(name: String): Typeface? = typefaces[name]
+
     fun remove(name: String) {
         typefaces.remove(name)
+        names = names - name
+        recentlyImported = recentlyImported - name
+    }
+
+    fun clear() {
+        typefaces.clear()
+        names = emptyList()
+        recentlyImported = emptyList()
     }
 }
 
@@ -354,7 +393,8 @@ fun loadImportedFonts(context: Context): List<String> {
             } catch (_: Throwable) { }
         }
     }
-    return names
+    FontRegistry.replaceNames(names)
+    return FontRegistry.names
 }
 
 fun importFont(context: Context, uri: Uri, displayName: String): String? {
@@ -366,7 +406,7 @@ fun importFont(context: Context, uri: Uri, displayName: String): String? {
             FileOutputStream(file).use { output -> input.copyTo(output) }
         } ?: return null
         val typeface = Typeface.createFromFile(file)
-        FontRegistry.register(safe, typeface)
+        FontRegistry.register(safe, typeface, recent = true)
         safe
     } catch (_: Exception) {
         null
@@ -408,7 +448,7 @@ private fun saveImportedFontBytes(
     return try {
         file.writeBytes(bytes)
         val typeface = Typeface.createFromFile(file)
-        FontRegistry.register(safe, typeface)
+        FontRegistry.register(safe, typeface, recent = true)
         safe
     } catch (_: Exception) {
         file.delete()
@@ -427,6 +467,7 @@ fun importFonts(
             displayName.substringBeforeLast('.'), "Fonte"
         ).lowercase()
         if (base in seen) {
+            FontRegistry.markRecent(base)
             skipped++
             return
         }
@@ -492,7 +533,7 @@ fun importFonts(
 
 fun deleteAllImportedFonts(context: Context) {
     fontsDir(context).listFiles()?.forEach { it.delete() }
-    FontRegistry.typefaces.clear()
+    FontRegistry.clear()
 }
 
 fun deleteImportedFont(context: Context, name: String) {
@@ -591,7 +632,7 @@ data class LayerEffects(
     var glowColor: Int = Color.rgb(111, 168, 220),
     var innerGlowOn: Boolean = false,
     var bevelOn: Boolean = false,
-    var bevelSize: Float = 4f,
+    var bevelSize: Float = 10f,
     var colorOverlayOn: Boolean = false,
     var overlayColor: Int = Color.rgb(43, 127, 255),
     var overlayOpacity: Float = 0.6f,
@@ -637,18 +678,38 @@ data class LayerEffects(
     var outerGlowBlend: BlendKind = BlendKind.NORMAL,
     var outerGlowChoke: Float = 0f,
     var bevelHighlightColor: Int = Color.WHITE,
-    var bevelHighlightOpacity: Float = 0.55f,
-    var bevelHighlightBlend: BlendKind = BlendKind.NORMAL,
+    var bevelHighlightOpacity: Float = 0.9f,
+    var bevelHighlightBlend: BlendKind = BlendKind.SCREEN,
     var bevelShadowColor: Int = Color.BLACK,
-    var bevelShadowOpacity: Float = 0.55f,
-    var bevelShadowBlend: BlendKind = BlendKind.NORMAL,
+    var bevelShadowOpacity: Float = 0.9f,
+    var bevelShadowBlend: BlendKind = BlendKind.MULTIPLY,
     var bevelAngle: Float = 120f,
     var innerShadowColor: Int = Color.BLACK,
     var innerShadowOpacity: Float = -1f,
     var innerShadowX: Float = 6f,
     var innerShadowY: Float = 6f,
     var innerShadowBlend: BlendKind = BlendKind.NORMAL,
-    var innerShadowChoke: Float = 0f
+    var innerShadowChoke: Float = 0f,
+    // Bevel & Emboss (Photoshop "Chanfro e entalhe"). Style:
+    // 0 outer bevel, 1 inner bevel, 2 emboss, 3 pillow emboss.
+    // Technique: 0 smooth, 1 chisel hard, 2 chisel soft.
+    // Direction: 0 up, 1 down. Gloss contour: 0 linear, 1 ring,
+    // 2 cone, 3 cove.
+    var bevelStyle: Int = 1,
+    var bevelTechnique: Int = 0,
+    var bevelDepth: Float = 180f,
+    var bevelDirection: Int = 0,
+    var bevelSoften: Float = 0f,
+    var bevelAltitude: Float = 30f,
+    var bevelGlossContour: Int = 0,
+    // 3D extrusion: material 0 matte, 1 metal, 2 gloss,
+    // 3 plastic, 4 gold. Side color 0 = automatic shading.
+    var extrusionMaterial: Int = 0,
+    var extrusionSideColor: Int = 0,
+    var extrusionLightAngle: Float = 120f,
+    var extrusionLight: Float = 0.7f,
+    var extrusionGloss: Float = 0.35f,
+    var extrusionTaper: Float = 0f
 ) {
     val anyOn: Boolean
         get() = strokeOn || shadowOn || innerShadowOn || outerGlowOn ||
@@ -1505,6 +1566,7 @@ class EditorState {
     fun addLayer(name: String? = null): Layer {
         pushUndo("Nova camada")
         val layer = Layer(name ?: "Camada ${layers.size + 1}", blankBitmap())
+        remapSelectionForInsert(insertIndex())
         layers.add(insertIndex(), inheritActiveGroup(layer))
         activeIndex = (activeIndex + 1).coerceIn(0, layers.size - 1)
         refresh()
@@ -1515,6 +1577,7 @@ class EditorState {
         pushUndo("Nova camada de cor")
         val bmp = blankBitmap()
         Canvas(bmp).drawColor(colorFg)
+        remapSelectionForInsert(insertIndex())
         layers.add(insertIndex(), inheritActiveGroup(Layer("Cor sólida", bmp)))
         activeIndex = (activeIndex + 1).coerceIn(0, layers.size - 1)
         refresh()
@@ -1533,9 +1596,19 @@ class EditorState {
         layer.smartMatrix = floatArrayOf(
             scale, 0f, 0f, scale, dst.left.toFloat(), dst.top.toFloat()
         )
+        remapSelectionForInsert(insertIndex())
         layers.add(insertIndex(), inheritActiveGroup(layer))
         activeIndex = (activeIndex + 1).coerceIn(0, layers.size - 1)
         refresh()
+    }
+
+    private fun remapSelectionForInsert(at: Int, count: Int = 1) {
+        if (selectedLayerIndices.isEmpty()) return
+        val remapped = selectedLayerIndices.map {
+            if (it >= at) it + count else it
+        }
+        selectedLayerIndices.clear()
+        selectedLayerIndices.addAll(remapped)
     }
 
     fun deleteLayer(index: Int) {
@@ -1572,12 +1645,14 @@ class EditorState {
                 name = source.name + " cópia"
                 groupId = newGroupId
             }
+            remapSelectionForInsert(index + 1, childCopies.size + 1)
             layers.addAll(index + 1, childCopies + groupCopy)
             activeIndex = index + childCopies.size + 1
         } else {
             val copy = source.copy()
             copy.id = freshLayerId()
             copy.name = source.name + " cópia"
+            remapSelectionForInsert(index + 1)
             layers.add(index + 1, copy)
             activeIndex = index + 1
         }
@@ -1588,6 +1663,7 @@ class EditorState {
         val target = index + delta
         if (index !in layers.indices || target !in layers.indices) return
         pushUndo("Reordenar camada")
+        selectedLayerIndices.clear()
         val item = layers.removeAt(index)
         layers.add(target, item)
         activeIndex = target
@@ -1597,6 +1673,7 @@ class EditorState {
     fun moveLayerTo(from: Int, to: Int, recordUndo: Boolean = true) {
         if (from !in layers.indices || to !in layers.indices || from == to) return
         if (recordUndo) pushUndo("Reordenar camada")
+        selectedLayerIndices.clear()
         val item = layers.removeAt(from)
         layers.add(to, item)
         activeIndex = to
@@ -1649,6 +1726,7 @@ class EditorState {
             Canvas(bottom.bitmap).drawBitmap(rendered, 0f, 0f, paint)
         }
         bottom.textInfo = null
+        selectedLayerIndices.clear()
         layers.removeAt(index)
         activeIndex = index - 1
         detachAllSmartFilters()
@@ -2844,18 +2922,88 @@ class EditorState {
         val canvas = Canvas(out)
         val filterPaint = Paint(Paint.FILTER_BITMAP_FLAG)
         if (fx.extrusionOn) {
-            val depth = fx.extrusionDepth.coerceIn(1f, 80f)
+            val depth = fx.extrusionDepth.coerceIn(1f, 120f)
             val rad = Math.toRadians(fx.extrusionAngle.toDouble())
-            val steps = min(28, max(2, depth.roundToInt()))
-            val sil = silhouette(silSource, Color.rgb(96, 96, 104))
+            val steps = min(40, max(2, depth.roundToInt()))
+            val material = fx.extrusionMaterial.coerceIn(0, 4)
+            val baseSide = when {
+                fx.extrusionSideColor != 0 -> fx.extrusionSideColor
+                material == 4 -> Color.rgb(184, 134, 44)
+                material == 1 -> Color.rgb(128, 134, 144)
+                else -> Color.rgb(96, 96, 104)
+            }
+            val light = fx.extrusionLight.coerceIn(0f, 1f)
+            val gloss = fx.extrusionGloss.coerceIn(0f, 1f)
+            // Light facing: sides pointing toward the light angle
+            // read brighter, opposite sides darker.
+            val lightRad = Math.toRadians(
+                fx.extrusionLightAngle.toDouble()
+            )
+            val facing = (cos(rad - lightRad).toFloat() * 0.5f + 0.5f)
+            val taper = fx.extrusionTaper.coerceIn(-0.6f, 0.6f)
+            // Alpha bbox center so taper scales around the artwork,
+            // not the document center.
+            var cx = w / 2f; var cy = h / 2f
+            if (taper != 0f) {
+                var minX = w; var minY = h; var maxX = -1; var maxY = -1
+                val stepPx = max(1, min(w, h) / 256)
+                var yy = 0
+                while (yy < h) {
+                    var xx = 0
+                    while (xx < w) {
+                        if (Color.alpha(silSource.getPixel(xx, yy)) > 8) {
+                            if (xx < minX) minX = xx
+                            if (xx > maxX) maxX = xx
+                            if (yy < minY) minY = yy
+                            if (yy > maxY) maxY = yy
+                        }
+                        xx += stepPx
+                    }
+                    yy += stepPx
+                }
+                if (maxX >= 0) {
+                    cx = (minX + maxX) / 2f; cy = (minY + maxY) / 2f
+                }
+            }
+            fun shade(f: Float): Int {
+                var mul = 0.45f + 0.55f * (1f - f)
+                mul *= 0.65f + 0.7f * facing * light
+                when (material) {
+                    1 -> mul *= 0.8f + 0.45f *
+                        kotlin.math.abs(kotlin.math.sin(f * 9.42f))
+                    2 -> mul *= 0.85f + gloss * 0.9f *
+                        (1f - f) * (1f - f)
+                    3 -> mul *= 0.9f + 0.25f * (1f - f)
+                    4 -> mul *= 0.75f + 0.6f *
+                        kotlin.math.abs(kotlin.math.sin(f * 6.28f + 0.6f))
+                }
+                fun ch(v: Int) = (v * mul).roundToInt().coerceIn(0, 255)
+                return Color.rgb(
+                    ch(Color.red(baseSide)),
+                    ch(Color.green(baseSide)),
+                    ch(Color.blue(baseSide))
+                )
+            }
+            // One silhouette per distinct shade band (max 12) keeps
+            // slider drags cheap while the side still gradients.
+            val bands = min(12, steps)
+            val bandSils = (0 until bands).map { b ->
+                silhouette(silSource, shade((b + 0.5f) / bands))
+            }
             for (i in steps downTo 1) {
                 val f = i.toFloat() / steps
-                canvas.drawBitmap(
-                    sil,
-                    (cos(rad) * depth * f).toFloat(),
-                    (sin(rad) * depth * f).toFloat(),
-                    filterPaint
-                )
+                val sil = bandSils[min(bands - 1, (f * bands).toInt())]
+                val ox = (cos(rad) * depth * f).toFloat()
+                val oy = (sin(rad) * depth * f).toFloat()
+                val scale = 1f - taper * f
+                if (scale == 1f) {
+                    canvas.drawBitmap(sil, ox, oy, filterPaint)
+                } else {
+                    val matrix = android.graphics.Matrix()
+                    matrix.setScale(scale, scale, cx, cy)
+                    matrix.postTranslate(ox, oy)
+                    canvas.drawBitmap(sil, matrix, filterPaint)
+                }
             }
         }
         if (fx.outerGlowOn) {
@@ -3107,73 +3255,202 @@ class EditorState {
             }
         }
         if (fx.bevelOn) {
-            // Inner bevel: highlight band inside the edge facing the
-            // light, shadow band inside the opposite edge. Photoshop
-            // stores both colors/opacities/blends separately; a 0%
-            // shadow must draw nothing (the old code always drew a
-            // dark rim outside the shape).
-            val size = fx.bevelSize.coerceIn(1f, 20f)
-            val rad = Math.toRadians(fx.bevelAngle.toDouble())
-            val lightX = cos(rad).toFloat()
-            val lightY = -sin(rad).toFloat()
-            fun band(shiftX: Float, shiftY: Float, color: Int): Bitmap {
-                val outBand = Bitmap.createBitmap(
-                    w, h, Bitmap.Config.ARGB_8888
-                )
-                val bc = Canvas(outBand)
-                bc.drawBitmap(
-                    silhouette(silSource, color, 1f), 0f, 0f, filterPaint
-                )
-                val erase = Paint().apply {
-                    xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
-                }
-                bc.drawBitmap(silSource, shiftX, shiftY, erase)
-                return blurBitmap(
-                    outBand, max(1, (size / 2f).roundToInt())
-                ).also { blurredBand ->
-                    val clip = Canvas(blurredBand)
-                    val clipPaint = Paint().apply {
-                        xfermode =
-                            PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-                    }
-                    clip.drawBitmap(silSource, 0f, 0f, clipPaint)
-                }
+            // Bevel & Emboss shaded directly into the pixel arrays.
+            // The previous version built several full-size pass
+            // bitmaps and ran blendBitmaps over each one; on a large
+            // document that was slow enough that the canvas looked
+            // frozen, and the shading itself was too weak to see
+            // (white highlight on white text, ~19% shadow on a 4px
+            // edge). One alpha height field + direct shading is
+            // both faster and clearly visible.
+            val size = if (fx.bevelSize.isFinite()) {
+                fx.bevelSize.coerceIn(1f, 100f)
+            } else 10f
+            val depth = if (fx.bevelDepth.isFinite()) {
+                fx.bevelDepth.coerceIn(0f, 1000f) / 100f
+            } else 1.8f
+            val soften = if (fx.bevelSoften.isFinite()) {
+                fx.bevelSoften.coerceIn(0f, 50f)
+            } else 0f
+            val style = fx.bevelStyle.coerceIn(0, 3)
+            val direction = if (fx.bevelDirection == 1) -1f else 1f
+            val blurRadius = when (fx.bevelTechnique) {
+                1 -> max(1, (size * 0.45f).roundToInt())
+                2 -> max(1, (size * 0.7f).roundToInt())
+                else -> max(1, size.roundToInt())
             }
-            if (fx.bevelHighlightOpacity > 0f) {
-                val highlight = band(
-                    -lightX * size, -lightY * size,
-                    fx.bevelHighlightColor
-                )
-                if (fx.bevelHighlightBlend == BlendKind.NORMAL) {
-                    val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-                        alpha = (fx.bevelHighlightOpacity
-                            .coerceIn(0f, 1f) * 255f).roundToInt()
+            val silPixels = IntArray(w * h)
+            silSource.getPixels(silPixels, 0, w, 0, 0, w, h)
+            var heights = FloatArray(w * h) {
+                Color.alpha(silPixels[it]) / 255f
+            }
+            fun boxBlurAlpha(
+                src: FloatArray, radius: Int
+            ): FloatArray {
+                if (radius < 1) return src
+                val tmp = FloatArray(w * h)
+                val window = (radius * 2 + 1).toFloat()
+                for (y in 0 until h) {
+                    val row = y * w
+                    var sum = 0f
+                    for (x in -radius..radius) {
+                        sum += src[row + x.coerceIn(0, w - 1)]
                     }
-                    contentCanvas.drawBitmap(highlight, 0f, 0f, paint)
-                } else {
-                    blendBitmaps(
-                        content, highlight, fx.bevelHighlightBlend,
-                        fx.bevelHighlightOpacity
+                    for (x in 0 until w) {
+                        tmp[row + x] = sum / window
+                        sum -= src[row + (x - radius).coerceIn(0, w - 1)]
+                        sum += src[row + (x + radius + 1).coerceIn(0, w - 1)]
+                    }
+                }
+                val dst = FloatArray(w * h)
+                for (x in 0 until w) {
+                    var sum = 0f
+                    for (y in -radius..radius) {
+                        sum += tmp[y.coerceIn(0, h - 1) * w + x]
+                    }
+                    for (y in 0 until h) {
+                        dst[y * w + x] = sum / window
+                        sum -= tmp[(y - radius).coerceIn(0, h - 1) * w + x]
+                        sum += tmp[(y + radius + 1).coerceIn(0, h - 1) * w + x]
+                    }
+                }
+                return dst
+            }
+            // Two passes approximate a gaussian relief profile.
+            heights = boxBlurAlpha(boxBlurAlpha(heights, blurRadius), blurRadius)
+            if (soften >= 1f) {
+                heights = boxBlurAlpha(
+                    heights, soften.roundToInt().coerceIn(1, 50)
+                )
+            }
+            fun contour(v: Float): Float = when (fx.bevelGlossContour) {
+                1 -> kotlin.math.sin(
+                    v.coerceIn(0f, 1f) * Math.PI / 2
+                ).toFloat()
+                2 -> kotlin.math.sqrt(v.coerceIn(0f, 1f))
+                3 -> {
+                    val t = v.coerceIn(0f, 1f)
+                    t * t * (3f - 2f * t)
+                }
+                else -> v.coerceIn(0f, 1f)
+            }
+            for (i in heights.indices) {
+                var v = heights[i]
+                v = when (fx.bevelTechnique) {
+                    1 -> ((v - 0.5f) * 1.9f + 0.5f).coerceIn(0f, 1f)
+                    2 -> v * v * (3f - 2f * v)
+                    else -> v
+                }
+                if (style == 3) v = kotlin.math.abs(v - 0.5f) * 2f
+                heights[i] = v
+            }
+            val angleRad = Math.toRadians(
+                (if (fx.bevelAngle.isFinite()) fx.bevelAngle else 120f)
+                    .toDouble()
+            )
+            val altitudeRad = Math.toRadians(
+                (if (fx.bevelAltitude.isFinite()) fx.bevelAltitude
+                else 30f).coerceIn(0f, 90f).toDouble()
+            )
+            val lightX = (cos(altitudeRad) * cos(angleRad)).toFloat()
+            val lightY = (-cos(altitudeRad) * sin(angleRad)).toFloat()
+            val lightZ = sin(altitudeRad).toFloat()
+            val slopeScale = size * depth * 2.4f * direction
+            val step = max(1, (size / 3f).roundToInt())
+            val hiColor = fx.bevelHighlightColor
+            val shColor = fx.bevelShadowColor
+            val hiOpacity = fx.bevelHighlightOpacity.coerceIn(0f, 1f)
+            val shOpacity = fx.bevelShadowOpacity.coerceIn(0f, 1f)
+            val contentPixels = IntArray(w * h)
+            content.getPixels(contentPixels, 0, w, 0, 0, w, h)
+            val outPixels = IntArray(w * h)
+            out.getPixels(outPixels, 0, w, 0, 0, w, h)
+            parallelPixels(w * h) { i ->
+                val x = i % w
+                val y = i / w
+                val silAlpha = Color.alpha(silPixels[i]) / 255f
+                val outside = (1f - silAlpha) *
+                    (heights[i] * 5f).coerceIn(0f, 1f)
+                val region = when (style) {
+                    0 -> outside
+                    1 -> silAlpha
+                    else -> maxOf(silAlpha, outside)
+                }
+                if (region <= 0.003f || depth <= 0f) {
+                    return@parallelPixels
+                }
+                val left = heights[y * w + max(0, x - step)]
+                val right = heights[y * w + min(w - 1, x + step)]
+                val up = heights[max(0, y - step) * w + x]
+                val down = heights[min(h - 1, y + step) * w + x]
+                val gx = (right - left) / (2f * step) * slopeScale
+                val gy = (down - up) / (2f * step) * slopeScale
+                if (gx == 0f && gy == 0f) return@parallelPixels
+                val invLen = 1f / kotlin.math.sqrt(
+                    gx * gx + gy * gy + 1f
+                )
+                val diffuse = (-gx * lightX - gy * lightY + lightZ) *
+                    invLen
+                val delta = diffuse - lightZ
+                if (delta == 0f) return@parallelPixels
+                val isHighlight = delta > 0f
+                val shadeColor = if (isHighlight) hiColor else shColor
+                val shadeBlend = if (isHighlight) {
+                    fx.bevelHighlightBlend
+                } else fx.bevelShadowBlend
+                val shadeOpacity = if (isHighlight) {
+                    hiOpacity
+                } else shOpacity
+                var f = contour(
+                    (kotlin.math.abs(delta) * 2.7f).coerceIn(0f, 1f)
+                ) * region * shadeOpacity
+                if (f <= 0.003f) return@parallelPixels
+                val inside = style != 0 && silAlpha > 0.02f
+                if (inside) {
+                    val base = contentPixels[i]
+                    val blended = if (shadeBlend == BlendKind.NORMAL) {
+                        floatArrayOf(
+                            Color.red(shadeColor) / 255f,
+                            Color.green(shadeColor) / 255f,
+                            Color.blue(shadeColor) / 255f
+                        )
+                    } else {
+                        blendColor(shadeBlend, base, shadeColor)
+                    }
+                    val a = (f * silAlpha).coerceIn(0f, 1f)
+                    contentPixels[i] = Color.argb(
+                        Color.alpha(base),
+                        (Color.red(base) +
+                            (blended[0] * 255f - Color.red(base)) * a)
+                            .roundToInt().coerceIn(0, 255),
+                        (Color.green(base) +
+                            (blended[1] * 255f - Color.green(base)) * a)
+                            .roundToInt().coerceIn(0, 255),
+                        (Color.blue(base) +
+                            (blended[2] * 255f - Color.blue(base)) * a)
+                            .roundToInt().coerceIn(0, 255)
+                    )
+                } else if (style != 1) {
+                    // Relief outside the edge, alpha-over whatever
+                    // glow/shadow already sits on the output.
+                    val base = outPixels[i]
+                    val baseA = Color.alpha(base) / 255f
+                    val a = (f * (1f - silAlpha)).coerceIn(0f, 1f)
+                    val outA = a + baseA * (1f - a)
+                    if (outA <= 0f) return@parallelPixels
+                    fun over(src: Int, dst: Int): Int =
+                        ((src * a + dst * baseA * (1f - a)) / outA)
+                            .roundToInt().coerceIn(0, 255)
+                    outPixels[i] = Color.argb(
+                        (outA * 255f).roundToInt(),
+                        over(Color.red(shadeColor), Color.red(base)),
+                        over(Color.green(shadeColor), Color.green(base)),
+                        over(Color.blue(shadeColor), Color.blue(base))
                     )
                 }
             }
-            if (fx.bevelShadowOpacity > 0f) {
-                val shadowBand = band(
-                    lightX * size, lightY * size, fx.bevelShadowColor
-                )
-                if (fx.bevelShadowBlend == BlendKind.NORMAL) {
-                    val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-                        alpha = (fx.bevelShadowOpacity
-                            .coerceIn(0f, 1f) * 255f).roundToInt()
-                    }
-                    contentCanvas.drawBitmap(shadowBand, 0f, 0f, paint)
-                } else {
-                    blendBitmaps(
-                        content, shadowBand, fx.bevelShadowBlend,
-                        fx.bevelShadowOpacity
-                    )
-                }
-            }
+            content.setPixels(contentPixels, 0, w, 0, 0, w, h)
+            out.setPixels(outPixels, 0, w, 0, 0, w, h)
         }
         if (fx.satinOn) {
             val size = fx.satinSize.coerceIn(2f, 80f)
@@ -3824,7 +4101,8 @@ class EditorState {
         val inset = 18
         val inner = size - inset * 2
         val src = baseOverride ?: layer.bitmap
-        val scale = min(inner.toFloat() / max(1, src.width), inner.toFloat() / max(1, src.height))
+        val fit = if (baseOverride != null) size else inner
+        val scale = min(fit.toFloat() / max(1, src.width), fit.toFloat() / max(1, src.height))
         val w = max(1, (src.width * scale).roundToInt())
         val h = max(1, (src.height * scale).roundToInt())
         val base = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -3837,7 +4115,10 @@ class EditorState {
             "Sombra interna" -> { fx.innerShadowOn = true; fx.innerShadowBlur = 8f }
             "Brilho externo" -> { fx.outerGlowOn = true; fx.glowSize = 9f; fx.glowColor = colorFg }
             "Brilho interno" -> { fx.innerGlowOn = true; fx.glowSize = 14f; fx.glowColor = colorFg }
-            "Chanfro" -> { fx.bevelOn = true; fx.bevelSize = 3f }
+            "Chanfro" -> {
+                fx.bevelOn = true; fx.bevelSize = 6f
+                fx.bevelDepth = 220f
+            }
             "Cor" -> { fx.colorOverlayOn = true; fx.overlayColor = colorFg; fx.overlayOpacity = 0.55f }
             "Acetinado" -> { fx.satinOn = true; fx.satinSize = 14f; fx.satinOpacity = 0.7f }
             "Padrão xadrez" -> { fx.patternOn = true; fx.patternScale = 14f; fx.patternOpacity = 0.55f; fx.overlayColor = colorFg }
@@ -5399,6 +5680,23 @@ class EditorState {
 
     fun activeCopy(): Bitmap? = active?.bitmap?.copy(Bitmap.Config.ARGB_8888, true)
 
+    fun activePreviewCopy(maxDim: Int): Pair<Bitmap, Float>? {
+        val src = active?.bitmap ?: return null
+        if (src.isRecycled) return null
+        val largest = max(src.width, src.height)
+        if (largest <= maxDim) {
+            return src.copy(Bitmap.Config.ARGB_8888, true) to 1f
+        }
+        val scale = maxDim.toFloat() / largest
+        val scaled = Bitmap.createScaledBitmap(
+            src,
+            max(1, (src.width * scale).roundToInt()),
+            max(1, (src.height * scale).roundToInt()),
+            true
+        )
+        return scaled to scale
+    }
+
     fun smartFilterSourceCopy(): Bitmap? =
         active?.smartFilterSource?.copy(Bitmap.Config.ARGB_8888, true)
 
@@ -5591,6 +5889,7 @@ class EditorState {
 
     fun convertActiveToSmart() {
         val layer = active ?: return
+        if (layer.isGroup || layer.adjustment != null || layer.locked) return
         if (layer.smartSource != null) return
         pushUndo("Objeto inteligente")
         layer.smartSource = layer.bitmap.copy(Bitmap.Config.ARGB_8888, true)
@@ -5873,7 +6172,7 @@ class EditorState {
 
     fun rasterizeLayer(index: Int): Boolean {
         val layer = layers.getOrNull(index) ?: return false
-        if (layer.locked) return false
+        if (layer.locked || layer.isGroup || layer.adjustment != null) return false
         pushUndo("Rasterizar camada")
         val baked = applyLayerEffects(layer.bitmap, layer.effects)
         layer.bitmap = baked
@@ -6020,35 +6319,65 @@ class EditorState {
         ) {
             val pixels = IntArray(docW * docH)
             layer.bitmap.getPixels(pixels, 0, docW, 0, 0, docW, docH)
-            var bgR = 0.0; var bgG = 0.0; var bgB = 0.0; var bgCount = 0L
+            val bgWeight = FloatArray(docW * docH)
+            val bgR = FloatArray(docW * docH)
+            val bgG = FloatArray(docW * docH)
+            val bgB = FloatArray(docW * docH)
             for (i in pixels.indices) {
                 if ((alpha[i].toInt() and 0xFF) < 12) {
-                    bgR += Color.red(pixels[i])
-                    bgG += Color.green(pixels[i])
-                    bgB += Color.blue(pixels[i])
-                    bgCount++
+                    bgWeight[i] = 1f
+                    bgR[i] = Color.red(pixels[i]).toFloat()
+                    bgG[i] = Color.green(pixels[i]).toFloat()
+                    bgB[i] = Color.blue(pixels[i]).toFloat()
                 }
             }
-            if (bgCount > 0) {
-                val meanR = (bgR / bgCount).toFloat()
-                val meanG = (bgG / bgCount).toFloat()
-                val meanB = (bgB / bgCount).toFloat()
-                for (i in pixels.indices) {
-                    val a = (alpha[i].toInt() and 0xFF) / 255f
-                    if (a <= 0.02f || a >= 0.985f) continue
-                    val c = pixels[i]
-                    fun unblend(channel: Int, bg: Float): Int =
-                        ((channel - (1f - a) * bg) / a)
-                            .roundToInt().coerceIn(0, 255)
-                    pixels[i] = Color.argb(
-                        Color.alpha(c),
-                        unblend(Color.red(c), meanR),
-                        unblend(Color.green(c), meanG),
-                        unblend(Color.blue(c), meanB)
-                    )
+            fun blurFloat(src: FloatArray, radius: Int): FloatArray {
+                val tmp = FloatArray(docW * docH)
+                val out = FloatArray(docW * docH)
+                for (y in 0 until docH) {
+                    var sum = 0f
+                    val base = y * docW
+                    for (x in -radius..radius) {
+                        sum += src[base + x.coerceIn(0, docW - 1)]
+                    }
+                    for (x in 0 until docW) {
+                        tmp[base + x] = sum / (2 * radius + 1)
+                        sum += src[base + (x + radius + 1).coerceIn(0, docW - 1)] -
+                            src[base + (x - radius).coerceIn(0, docW - 1)]
+                    }
                 }
-                layer.bitmap.setPixels(pixels, 0, docW, 0, 0, docW, docH)
+                for (x in 0 until docW) {
+                    var sum = 0f
+                    for (y in -radius..radius) {
+                        sum += tmp[y.coerceIn(0, docH - 1) * docW + x]
+                    }
+                    for (y in 0 until docH) {
+                        out[y * docW + x] = sum / (2 * radius + 1)
+                        sum += tmp[min(docH - 1, y + radius + 1) * docW + x] -
+                            tmp[max(0, y - radius) * docW + x]
+                    }
+                }
+                return out
             }
+            val weightB = blurFloat(bgWeight, 12)
+            val rB = blurFloat(bgR, 12)
+            val gB = blurFloat(bgG, 12)
+            val bB = blurFloat(bgB, 12)
+            for (i in pixels.indices) {
+                val a = (alpha[i].toInt() and 0xFF) / 255f
+                if (a <= 0.02f || a >= 0.985f || weightB[i] < 0.001f) continue
+                val c = pixels[i]
+                fun unblend(channel: Int, bg: Float): Int =
+                    ((channel - (1f - a) * bg) / a)
+                        .roundToInt().coerceIn(0, 255)
+                pixels[i] = Color.argb(
+                    Color.alpha(c),
+                    unblend(Color.red(c), rB[i] / weightB[i]),
+                    unblend(Color.green(c), gB[i] / weightB[i]),
+                    unblend(Color.blue(c), bB[i] / weightB[i])
+                )
+            }
+            layer.bitmap.setPixels(pixels, 0, docW, 0, 0, docW, docH)
         }
         val mask = blankBitmap()
         val pixels = IntArray(docW * docH) {
@@ -6172,7 +6501,7 @@ class EditorState {
 
     fun flipLayer(index: Int, horizontal: Boolean): Boolean {
         val layer = layers.getOrNull(index) ?: return false
-        if (layer.locked) return false
+        if (layer.locked || layer.isGroup || layer.adjustment != null) return false
         pushUndo(if (horizontal) "Espelhar camada" else "Espelhar camada vertical")
         val matrix = Matrix().apply {
             postScale(if (horizontal) -1f else 1f, if (horizontal) 1f else -1f)
@@ -6192,7 +6521,7 @@ class EditorState {
 
     fun rotateLayer90(index: Int, clockwise: Boolean): Boolean {
         val layer = layers.getOrNull(index) ?: return false
-        if (layer.locked) return false
+        if (layer.locked || layer.isGroup || layer.adjustment != null) return false
         pushUndo("Girar camada 90°")
         val cx = docW / 2f
         val cy = docH / 2f
@@ -7735,6 +8064,7 @@ fun saveProject(context: Context, editor: EditorState, name: String): Boolean {
 }
 
 private val saveLock = Any()
+private val saveSessionToken = java.util.UUID.randomUUID().toString()
 
 private fun saveProjectToDir(dir: File, editor: EditorState, name: String): Boolean {
     // Trava global: autosave e save manual nunca escrevem ao mesmo tempo.
@@ -7745,7 +8075,7 @@ private fun saveProjectToDir(dir: File, editor: EditorState, name: String): Bool
         val tmp = File(parent, ".${dir.name}.tmp-$stamp")
         val backup = File(parent, ".${dir.name}.old-$stamp")
         return try {
-            if (!saveProjectToDirInner(tmp, editor, name)) {
+            if (!saveProjectToDirInner(tmp, editor, name, dir.takeIf { it.exists() })) {
                 tmp.deleteRecursively()
                 return false
             }
@@ -7770,19 +8100,86 @@ private fun saveProjectToDir(dir: File, editor: EditorState, name: String): Bool
     }
 }
 
-private fun saveProjectToDirInner(dir: File, editor: EditorState, name: String): Boolean {
+private fun saveProjectToDirInner(
+    dir: File,
+    editor: EditorState,
+    name: String,
+    previousDir: File? = null
+): Boolean {
     return try {
         val safe = sanitizeFileName(name, "Projeto")
         dir.mkdirs()
         dir.listFiles()?.forEach { it.delete() }
         editor.syncCloneLayers()
+        val previousLayers = if (previousDir != null) {
+            runCatching {
+                val meta = JSONObject(
+                    File(previousDir, "meta.json").readText()
+                )
+                if (meta.optString("saveSession") != saveSessionToken) {
+                    emptyMap()
+                } else {
+                    val arr = meta.optJSONArray("layers")
+                    buildMap {
+                        if (arr != null) for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            put(obj.optInt("id"), obj)
+                        }
+                    }
+                }
+            }.getOrDefault(emptyMap())
+        } else emptyMap()
+        fun reusableFile(
+            layer: Layer,
+            bitmap: Bitmap?,
+            generationKey: String,
+            fileKey: String
+        ): File? {
+            if (previousDir == null || bitmap == null || bitmap.isRecycled) {
+                return null
+            }
+            val prev = previousLayers[layer.id] ?: return null
+            if (prev.optInt(generationKey, -1) != bitmap.generationId) {
+                return null
+            }
+            val prevName = prev.optString(fileKey)
+            if (prevName.isBlank()) return null
+            val prevFile = File(previousDir, prevName)
+            return prevFile.takeIf { it.isFile && it.length() > 0L }
+        }
+        fun linkOrCopy(from: File, to: File): Boolean = runCatching {
+            android.system.Os.link(from.absolutePath, to.absolutePath)
+            true
+        }.getOrElse {
+            runCatching {
+                from.inputStream().use { input ->
+                    FileOutputStream(to).use { input.copyTo(it) }
+                }
+                true
+            }.getOrDefault(false)
+        }
         // Cópias rápidas: editar durante o save não corrompe o arquivo.
         val layersCopy = editor.layersSnapshot()
-        val bitmapCopies = layersCopy.map { layer ->
+        val reusable = layersCopy.map { layer ->
             Triple(
-                layer.bitmap.copy(Bitmap.Config.ARGB_8888, false),
-                layer.smartSource?.copy(Bitmap.Config.ARGB_8888, false),
-                layer.mask?.copy(Bitmap.Config.ARGB_8888, false)
+                reusableFile(layer, layer.bitmap, "bitmapGeneration", "file"),
+                reusableFile(
+                    layer, layer.smartSource, "smartGeneration", "smartFile"
+                ),
+                reusableFile(layer, layer.mask, "maskGeneration", "maskFile")
+            )
+        }
+        val bitmapCopies = layersCopy.mapIndexed { i, layer ->
+            Triple(
+                if (reusable[i].first == null) {
+                    layer.bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                } else null,
+                if (reusable[i].second == null) {
+                    layer.smartSource?.copy(Bitmap.Config.ARGB_8888, false)
+                } else null,
+                if (reusable[i].third == null) {
+                    layer.mask?.copy(Bitmap.Config.ARGB_8888, false)
+                } else null
             )
         }
         val encodePool = java.util.concurrent.Executors
@@ -7791,23 +8188,47 @@ private fun saveProjectToDirInner(dir: File, editor: EditorState, name: String):
             val jobs = mutableListOf<java.util.concurrent.Future<Boolean>>()
             bitmapCopies.forEachIndexed { i, copies ->
                 jobs += encodePool.submit<Boolean> {
-                    FileOutputStream(File(dir, "layer_$i.png")).use {
-                        copies.first.compress(
-                            Bitmap.CompressFormat.PNG, 100, it
+                    val reuse = reusable[i]
+                    val reuseFirst = reuse.first
+                    if (reuseFirst == null ||
+                        !linkOrCopy(reuseFirst, File(dir, "layer_$i.png"))
+                    ) {
+                        val bmp = copies.first ?: layersCopy[i].bitmap.copy(
+                            Bitmap.Config.ARGB_8888, false
                         )
+                        FileOutputStream(File(dir, "layer_$i.png")).use {
+                            bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+                        }
+                        if (bmp !== copies.first) bmp.recycle()
                     }
-                    copies.second?.let { smart ->
-                        FileOutputStream(File(dir, "smart_$i.png")).use {
-                            smart.compress(
-                                Bitmap.CompressFormat.PNG, 100, it
-                            )
+                    if (layersCopy[i].smartSource != null) {
+                        val reuseSecond = reuse.second
+                        if (reuseSecond == null ||
+                            !linkOrCopy(reuseSecond, File(dir, "smart_$i.png"))
+                        ) {
+                            val bmp = copies.second
+                                ?: layersCopy[i].smartSource!!.copy(
+                                    Bitmap.Config.ARGB_8888, false
+                                )
+                            FileOutputStream(File(dir, "smart_$i.png")).use {
+                                bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+                            }
+                            if (bmp !== copies.second) bmp.recycle()
                         }
                     }
-                    copies.third?.let { mask ->
-                        FileOutputStream(File(dir, "mask_$i.png")).use {
-                            mask.compress(
-                                Bitmap.CompressFormat.PNG, 100, it
-                            )
+                    if (layersCopy[i].mask != null) {
+                        val reuseThird = reuse.third
+                        if (reuseThird == null ||
+                            !linkOrCopy(reuseThird, File(dir, "mask_$i.png"))
+                        ) {
+                            val bmp = copies.third
+                                ?: layersCopy[i].mask!!.copy(
+                                    Bitmap.Config.ARGB_8888, false
+                                )
+                            FileOutputStream(File(dir, "mask_$i.png")).use {
+                                bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+                            }
+                            if (bmp !== copies.third) bmp.recycle()
                         }
                     }
                     true
@@ -7878,8 +8299,13 @@ private fun saveProjectToDirInner(dir: File, editor: EditorState, name: String):
                     })
                 }
                 put("file", file.name)
+                put("bitmapGeneration", layer.bitmap.generationId)
+                layer.smartSource?.let {
+                    put("smartGeneration", it.generationId)
+                }
+                layer.mask?.let { put("maskGeneration", it.generationId) }
             }
-            if (bitmapCopies[i].second != null) {
+            if (layer.smartSource != null) {
                 obj.put("smartFile", "smart_$i.png")
             }
             layer.smartMatrix?.let { values ->
@@ -7978,6 +8404,19 @@ private fun saveProjectToDirInner(dir: File, editor: EditorState, name: String):
                 put("bevelShadowOpacity", fx.bevelShadowOpacity.toDouble())
                 put("bevelShadowBlend", fx.bevelShadowBlend.name)
                 put("bevelAngle", fx.bevelAngle.toDouble())
+                put("bevelStyle", fx.bevelStyle)
+                put("bevelTechnique", fx.bevelTechnique)
+                put("bevelDepth", fx.bevelDepth.toDouble())
+                put("bevelDirection", fx.bevelDirection)
+                put("bevelSoften", fx.bevelSoften.toDouble())
+                put("bevelAltitude", fx.bevelAltitude.toDouble())
+                put("bevelGlossContour", fx.bevelGlossContour)
+                put("extrusionMaterial", fx.extrusionMaterial)
+                put("extrusionSideColor", fx.extrusionSideColor)
+                put("extrusionLightAngle", fx.extrusionLightAngle.toDouble())
+                put("extrusionLight", fx.extrusionLight.toDouble())
+                put("extrusionGloss", fx.extrusionGloss.toDouble())
+                put("extrusionTaper", fx.extrusionTaper.toDouble())
                 put("innerShadowColor", fx.innerShadowColor)
                 put("innerShadowOpacity", fx.innerShadowOpacity.toDouble())
                 put("innerShadowX", fx.innerShadowX.toDouble())
@@ -7985,7 +8424,7 @@ private fun saveProjectToDirInner(dir: File, editor: EditorState, name: String):
                 put("innerShadowBlend", fx.innerShadowBlend.name)
                 put("innerShadowChoke", fx.innerShadowChoke.toDouble())
             })
-            if (bitmapCopies[i].third != null) {
+            if (layer.mask != null) {
                 obj.put("maskFile", "mask_$i.png")
             }
             layer.textInfo?.let { info ->
@@ -8020,6 +8459,7 @@ private fun saveProjectToDirInner(dir: File, editor: EditorState, name: String):
         }
         val meta = JSONObject().apply {
             put("version", 2)
+            put("saveSession", saveSessionToken)
             put("name", name.ifBlank { safe })
             put("author", editor.projectAuthor)
             put(
@@ -8073,22 +8513,13 @@ private fun saveProjectToDirInner(dir: File, editor: EditorState, name: String):
         }
         File(dir, "meta.json").writeText(meta.toString())
         try {
-            val flat = editor.composite()
-            val scale = min(360f / max(1, flat.width), 360f / max(1, flat.height))
-            val thumb = if (scale < 1f) {
-                Bitmap.createScaledBitmap(
-                    flat,
-                    max(1, (flat.width * scale).roundToInt()),
-                    max(1, (flat.height * scale).roundToInt()),
-                    true
-                )
-            } else flat
+            val thumb = editor.renderPreviewScaled(null, 360)
             FileOutputStream(File(dir, "thumb.png")).use {
                 thumb.compress(Bitmap.CompressFormat.PNG, 100, it)
             }
         } catch (_: Exception) { }
         bitmapCopies.forEach { (a, b, c) ->
-            if (!a.isRecycled) a.recycle()
+            a?.let { if (!it.isRecycled) it.recycle() }
             b?.let { if (!it.isRecycled) it.recycle() }
             c?.let { if (!it.isRecycled) it.recycle() }
         }
@@ -8462,7 +8893,52 @@ private fun loadProjectFromDir(dir: File, editor: EditorState): Boolean {
                             },
                             innerShadowChoke = fx.optDouble(
                                 "innerShadowChoke", 0.0
-                            ).toFloat()
+                            ).toFloat(),
+                            bevelStyle = fx.optInt("bevelStyle", 1)
+                                .coerceIn(0, 3),
+                            bevelTechnique = fx.optInt(
+                                "bevelTechnique", 0
+                            ).coerceIn(0, 2),
+                            bevelDepth = fx.optDouble(
+                                "bevelDepth", 100.0
+                            ).toFloat().takeIf { it.isFinite() }
+                                ?.coerceIn(0f, 1000f) ?: 100f,
+                            bevelDirection = fx.optInt(
+                                "bevelDirection", 0
+                            ).coerceIn(0, 1),
+                            bevelSoften = fx.optDouble(
+                                "bevelSoften", 0.0
+                            ).toFloat().takeIf { it.isFinite() }
+                                ?.coerceIn(0f, 50f) ?: 0f,
+                            bevelAltitude = fx.optDouble(
+                                "bevelAltitude", 30.0
+                            ).toFloat().takeIf { it.isFinite() }
+                                ?.coerceIn(0f, 90f) ?: 30f,
+                            bevelGlossContour = fx.optInt(
+                                "bevelGlossContour", 0
+                            ).coerceIn(0, 3),
+                            extrusionMaterial = fx.optInt(
+                                "extrusionMaterial", 0
+                            ).coerceIn(0, 4),
+                            extrusionSideColor = fx.optInt(
+                                "extrusionSideColor", 0
+                            ),
+                            extrusionLightAngle = fx.optDouble(
+                                "extrusionLightAngle", 120.0
+                            ).toFloat().takeIf { it.isFinite() }
+                                ?.coerceIn(-180f, 180f) ?: 120f,
+                            extrusionLight = fx.optDouble(
+                                "extrusionLight", 0.7
+                            ).toFloat().takeIf { it.isFinite() }
+                                ?.coerceIn(0f, 1f) ?: 0.7f,
+                            extrusionGloss = fx.optDouble(
+                                "extrusionGloss", 0.35
+                            ).toFloat().takeIf { it.isFinite() }
+                                ?.coerceIn(0f, 1f) ?: 0.35f,
+                            extrusionTaper = fx.optDouble(
+                                "extrusionTaper", 0.0
+                            ).toFloat().takeIf { it.isFinite() }
+                                ?.coerceIn(-0.6f, 0.6f) ?: 0f
                         )
                     } ?: LayerEffects(),
                     obj.optString("smartFile", "").ifBlank { null }

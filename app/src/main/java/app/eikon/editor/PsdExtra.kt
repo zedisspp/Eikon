@@ -484,6 +484,27 @@ internal fun parseLayerEffects(
                 bevel["sdwM"] as? String
             )
             fx.bevelAngle = (bevel.num("lagl") ?: 120.0).toFloat()
+            fx.bevelStyle = when (bevel["bvlS"] as? String) {
+                "OtrB" -> 0
+                "Embs" -> 2
+                "PlEb" -> 3
+                else -> 1
+            }
+            fx.bevelTechnique = when (bevel["bvlT"] as? String) {
+                "ChBL" -> 1
+                "ChSL" -> 2
+                else -> 0
+            }
+            fx.bevelDepth = (bevel.num("srgR") ?: 100.0).toFloat()
+                .coerceIn(0f, 1000f)
+            fx.bevelDirection =
+                if ((bevel["bvlD"] as? String) == "Out ") 1 else 0
+            fx.bevelSoften = (bevel.num("sftn") ?: 0.0).toFloat()
+                .coerceIn(0f, 50f)
+            fx.bevelAltitude = (bevel.num("Lald") ?: 30.0).toFloat()
+                .coerceIn(0f, 90f)
+            fx.bevelSize = (bevel.num("blur") ?: 5.0).toFloat()
+                .coerceIn(1f, 100f)
         }
     }
     effectObj("SoFi", "solidFillMulti")?.let { overlay ->

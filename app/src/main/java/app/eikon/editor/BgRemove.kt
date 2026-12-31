@@ -37,9 +37,16 @@ fun segmentSubject(source: Bitmap): SubjectMaskResult? {
             true
         )
     } else source
+    val flattened = Bitmap.createBitmap(
+        bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888
+    )
+    val flattenCanvas = android.graphics.Canvas(flattened)
+    flattenCanvas.drawColor(android.graphics.Color.WHITE)
+    flattenCanvas.drawBitmap(bitmap, 0f, 0f, null)
     try {
-        return segmentSubjectInternal(bitmap)
+        return segmentSubjectInternal(flattened)
     } finally {
+        flattened.recycle()
         if (bitmap !== source && !bitmap.isRecycled) bitmap.recycle()
     }
 }
@@ -107,15 +114,16 @@ fun refineSubjectAlpha(
     docW: Int,
     docH: Int,
     sensitivity: Float,
-    featherPx: Float
+    featherPx: Float,
+    source: Bitmap? = null
 ): ByteArray {
     if (docW <= 0 || docH <= 0 || result.width <= 0 || result.height <= 0 ||
         result.confidence.size < result.width.toLong() * result.height ||
         docW.toLong() * docH > 64_000_000L) return ByteArray(maxOf(0, docW) * maxOf(0, docH))
     val safeSensitivity = if (sensitivity.isFinite()) sensitivity else 0.5f
     val safeFeather = if (featherPx.isFinite()) featherPx else 0f
-    val threshold = 0.65f - safeSensitivity.coerceIn(0f, 1f) * 0.5f
-    val soft = 0.18f
+    val threshold = 0.62f - safeSensitivity.coerceIn(0f, 1f) * 0.44f
+    val soft = 0.13f
     var alpha = FloatArray(docW * docH)
     fun confidenceAt(x: Int, y: Int): Float {
         val v = result.confidence[y * result.width + x]
@@ -143,36 +151,97 @@ fun refineSubjectAlpha(
             alpha[y * docW + x] = t * t * (3f - 2f * t)
         }
     }
-    // Erosao de 1px: remove o halo/residuo do fundo na borda.
-    val eroded = FloatArray(docW * docH)
-    for (y in 0 until docH) {
-        for (x in 0 until docW) {
-            var m = 1f
-            for (dy in -1..1) {
-                val yy = (y + dy).coerceIn(0, docH - 1)
-                for (dx in -1..1) {
-                    val xx = (x + dx).coerceIn(0, docW - 1)
-                    val v = alpha[yy * docW + xx]
-                    if (v < m) m = v
+    if (source != null && !source.isRecycled &&
+        source.width == docW && source.height == docH
+    ) {
+        alpha = guidedMatting(alpha, source, docW, docH, safeFeather)
+    } else {
+        val eroded = FloatArray(docW * docH)
+        for (y in 0 until docH) {
+            for (x in 0 until docW) {
+                var m = 1f
+                for (dy in -1..1) {
+                    val yy = (y + dy).coerceIn(0, docH - 1)
+                    for (dx in -1..1) {
+                        val xx = (x + dx).coerceIn(0, docW - 1)
+                        val v = alpha[yy * docW + xx]
+                        if (v < m) m = v
+                    }
                 }
+                val center = alpha[y * docW + x]
+                eroded[y * docW + x] = if (center >= 0.98f) center
+                    else minOf(center, m * 1.2f)
             }
-            val center = alpha[y * docW + x]
-            eroded[y * docW + x] = if (center >= 0.98f) center
-                else minOf(center, m * 1.15f)
         }
+        alpha = eroded
     }
-    alpha = eroded
     for (i in alpha.indices) {
-        if (alpha[i] < 0.08f) alpha[i] = 0f
-        else if (alpha[i] > 0.94f) alpha[i] = 1f
+        if (alpha[i] < 0.035f) alpha[i] = 0f
+        else if (alpha[i] > 0.965f) alpha[i] = 1f
     }
-    val radius = safeFeather.roundToInt().coerceIn(0, 24)
-    repeat(2) {
-        if (radius > 0) alpha = boxBlurAlpha(alpha, docW, docH, radius)
-    }
+    val radius = (safeFeather / 2f).roundToInt().coerceIn(0, 12)
+    if (radius > 0) alpha = boxBlurAlpha(alpha, docW, docH, radius)
     return ByteArray(docW * docH) {
         (alpha[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte()
     }
+}
+
+private fun guidedMatting(
+    initial: FloatArray, source: Bitmap, w: Int, h: Int, featherPx: Float
+): FloatArray {
+    val pixels = IntArray(w * h)
+    source.getPixels(pixels, 0, w, 0, 0, w, h)
+    val fgW = FloatArray(w * h)
+    val bgW = FloatArray(w * h)
+    val fgR = FloatArray(w * h); val fgG = FloatArray(w * h)
+    val fgB = FloatArray(w * h)
+    val bgR = FloatArray(w * h); val bgG = FloatArray(w * h)
+    val bgB = FloatArray(w * h)
+    for (i in pixels.indices) {
+        val a = initial[i]
+        val srcA = android.graphics.Color.alpha(pixels[i]) / 255f
+        val r = android.graphics.Color.red(pixels[i]).toFloat()
+        val g = android.graphics.Color.green(pixels[i]).toFloat()
+        val b = android.graphics.Color.blue(pixels[i]).toFloat()
+        if (a > 0.95f && srcA > 0.5f) {
+            fgW[i] = 1f; fgR[i] = r; fgG[i] = g; fgB[i] = b
+        } else if (a < 0.05f) {
+            bgW[i] = 1f; bgR[i] = r; bgG[i] = g; bgB[i] = b
+        }
+    }
+    val radius = (featherPx.roundToInt() * 2 + 6).coerceIn(6, 28)
+    val fgWb = boxBlurAlpha(fgW, w, h, radius)
+    val bgWb = boxBlurAlpha(bgW, w, h, radius)
+    val fgRb = boxBlurAlpha(fgR, w, h, radius)
+    val fgGb = boxBlurAlpha(fgG, w, h, radius)
+    val fgBb = boxBlurAlpha(fgB, w, h, radius)
+    val bgRb = boxBlurAlpha(bgR, w, h, radius)
+    val bgGb = boxBlurAlpha(bgG, w, h, radius)
+    val bgBb = boxBlurAlpha(bgB, w, h, radius)
+    val band = boxBlurAlpha(initial, w, h, 3)
+    val out = initial.copyOf()
+    for (i in pixels.indices) {
+        val a0 = initial[i]
+        if (a0 >= 0.995f || a0 <= 0.005f) continue
+        if (fgWb[i] < 0.001f || bgWb[i] < 0.001f) continue
+        val fr = fgRb[i] / fgWb[i]; val fg = fgGb[i] / fgWb[i]
+        val fb = fgBb[i] / fgWb[i]
+        val br = bgRb[i] / bgWb[i]; val bg = bgGb[i] / bgWb[i]
+        val bb = bgBb[i] / bgWb[i]
+        val dr = fr - br; val dg = fg - bg; val db = fb - bb
+        val denom = dr * dr + dg * dg + db * db
+        if (denom < 900f) continue
+        val cr = android.graphics.Color.red(pixels[i]).toFloat()
+        val cg = android.graphics.Color.green(pixels[i]).toFloat()
+        val cb = android.graphics.Color.blue(pixels[i]).toFloat()
+        val solved = (((cr - br) * dr + (cg - bg) * dg + (cb - bb) * db) / denom)
+            .coerceIn(0f, 1f)
+        val bandWeight = (1f - kotlin.math.abs(band[i] - 0.5f) * 2f)
+            .coerceIn(0f, 1f)
+        val weight = 0.35f + 0.65f * bandWeight
+        out[i] = a0 + (solved - a0) * weight
+    }
+    return out
 }
 
 private fun boxBlurAlpha(

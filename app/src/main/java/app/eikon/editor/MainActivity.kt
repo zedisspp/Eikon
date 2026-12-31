@@ -177,6 +177,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        PreviewAssets.appContext = applicationContext
         loadImportedFonts(this)
         scheduleUpdateChecks(this)
         val settingsPrefs =
@@ -1776,26 +1777,27 @@ private fun matrixBitmap(src: Bitmap, matrix: ColorMatrix): Bitmap {
 @Composable
 private fun NormalSliderThumb() {
     Box(
-        Modifier.size(18.dp).clip(CircleShape)
+        Modifier.size(24.dp).clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary)
-            .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
+            .border(2.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
     )
 }
 
 @Composable
 private fun NormalSliderTrack(state: SliderState) {
-    val fraction = ((state.value - state.valueRange.start) /
-        (state.valueRange.endInclusive - state.valueRange.start))
-        .coerceIn(0f, 1f)
+    val span = state.valueRange.endInclusive - state.valueRange.start
+    val fraction = if (span > 0f) {
+        ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f)
+    } else 0f
     Box(
-        Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+        Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
             .background(
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
             )
     ) {
         Box(
             Modifier.fillMaxWidth(fraction).fillMaxHeight()
-                .clip(RoundedCornerShape(3.dp))
+                .clip(RoundedCornerShape(4.dp))
                 .background(MaterialTheme.colorScheme.primary)
         )
     }
@@ -1809,35 +1811,89 @@ private fun CompactSlider(
     valueText: String,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    labelWidth: Dp = 64.dp,
+    labelWidth: Dp = 72.dp,
     valueWidth: Dp = 44.dp,
-    snapStep: Float? = null
+    snapStep: Float? = null,
+    dense: Boolean = false
 ) {
     val sliderHaptics = rememberHapticSlider()
     var lastSliderStep by remember { mutableStateOf<Int?>(null) }
+    // Local display state: some callers mutate plain model fields (layer
+    // effects, text info) that Compose cannot observe, so the thumb and
+    // number must move from here even if the parent does not recompose.
+    var localValue by remember(
+        label, valueRange.start, valueRange.endInclusive
+    ) { mutableFloatStateOf(value) }
+    var interacting by remember(
+        label, valueRange.start, valueRange.endInclusive
+    ) { mutableStateOf(false) }
+    LaunchedEffect(value) {
+        if (!interacting) localValue = value
+    }
     val stepSize = snapStep
         ?: ((valueRange.endInclusive - valueRange.start) / 20f)
     fun snapped(v: Float): Float {
-        val step = snapStep ?: return v
+        if (snapStep == null && valueRange.start < 0f &&
+            valueRange.endInclusive > 0f &&
+            kotlin.math.abs(v) <
+            (valueRange.endInclusive - valueRange.start) * 0.015f
+        ) return 0f
+        val step = snapStep ?: return v.coerceIn(
+            valueRange.start, valueRange.endInclusive
+        )
         if (step <= 0f) return v
         val q = valueRange.start +
             kotlin.math.round((v - valueRange.start) / step) * step
         return q.coerceIn(valueRange.start, valueRange.endInclusive)
     }
+    fun applyValue(v: Float) {
+        val next = snapped(v)
+        localValue = next
+        onValueChange(next)
+    }
+    val displayText = if (localValue == value) {
+        valueText
+    } else {
+        val match = Regex("-?\\d+(?:[.,]\\d+)?").find(valueText)
+        if (match == null) {
+            valueText
+        } else {
+            val shown = match.value.replace(',', '.').toFloatOrNull()
+            val decimals = match.value.substringAfter('.', "")
+                .substringAfter(',', "").length
+            val scale = if (
+                shown != null && value != 0f &&
+                kotlin.math.abs(shown / value - 100f) < 2f
+            ) 100f else 1f
+            val formatted = if (decimals == 0) {
+                (localValue * scale).roundToInt().toString()
+            } else {
+                String.format(
+                    java.util.Locale.US, "%.${decimals}f",
+                    localValue * scale
+                )
+            }
+            valueText.replaceRange(match.range, formatted)
+        }
+    }
     val slider: @Composable (Modifier) -> Unit = { sliderModifier ->
         Slider(
-            value = if (value.isFinite()) {
-                value.coerceIn(valueRange.start, valueRange.endInclusive)
+            value = if (localValue.isFinite()) {
+                localValue.coerceIn(
+                    valueRange.start, valueRange.endInclusive
+                )
             } else valueRange.start,
             onValueChange = { newValue ->
+                interacting = true
                 val span = valueRange.endInclusive - valueRange.start
                 val step = if (span > 0f) {
                     ((newValue - valueRange.start) / span * 8f).toInt()
                 } else 0
                 if (step != lastSliderStep) sliderHaptics()
                 lastSliderStep = step
-                onValueChange(snapped(newValue))
+                applyValue(newValue)
             },
+            onValueChangeFinished = { interacting = false },
             valueRange = valueRange,
             modifier = sliderModifier,
             thumb = { NormalSliderThumb() },
@@ -1855,87 +1911,101 @@ private fun CompactSlider(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.size(width = 32.dp, height = 30.dp)
+                Modifier.size(width = 36.dp, height = 36.dp)
                     .hapticClickable(onClickLabel = tr("Diminuir")) {
-                        onValueChange(
-                            snapped(value - stepSize)
-                        )
+                        applyValue(localValue - stepSize)
                     },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     Icons.Filled.Remove, contentDescription = tr("Diminuir"),
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
             Text(
-                valueText,
-                modifier = Modifier.widthIn(min = valueWidth)
-                    .padding(horizontal = 2.dp),
-                fontSize = 11.sp,
+                displayText,
+                modifier = Modifier.widthIn(min = maxOf(valueWidth, 48.dp), max = 64.dp)
+                    .padding(horizontal = 3.dp),
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
             Box(
-                Modifier.size(width = 32.dp, height = 30.dp)
+                Modifier.size(width = 36.dp, height = 36.dp)
                     .hapticClickable(onClickLabel = tr("Aumentar")) {
-                        onValueChange(
-                            snapped(value + stepSize)
-                        )
+                        applyValue(localValue + stepSize)
                     },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     Icons.Filled.Add, contentDescription = tr("Aumentar"),
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
     }
-    var measuredWidthDp by remember { mutableFloatStateOf(200f) }
-    val density = LocalDensity.current
-    Box(
-        modifier = modifier.onSizeChanged {
-            measuredWidthDp = with(density) { it.width.toDp().value }
-        }
-    ) {
-        val maxWidth = measuredWidthDp.dp
-        val showNarrowLabel = maxWidth >= 130.dp
-        if (maxWidth < 250.dp) {
-            Column(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier = modifier) {
+        if (dense) {
+            Row(
+                Modifier.fillMaxWidth().height(48.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    tr(label),
+                    modifier = Modifier.width(52.dp).padding(end = 6.dp),
+                    fontSize = 12.sp, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                slider(Modifier.weight(1f).height(48.dp)
+                    .padding(horizontal = 2.dp))
+                Text(
+                    displayText,
+                    modifier = Modifier.widthIn(min = 44.dp, max = 56.dp)
+                        .padding(start = 6.dp),
+                    fontSize = 12.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End
+                )
+            }
+        } else if (maxWidth >= 440.dp) {
+            Row(
+                Modifier.fillMaxWidth().height(52.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    tr(label),
+                    modifier = Modifier.width(maxOf(labelWidth, 84.dp))
+                        .padding(end = 10.dp),
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                slider(Modifier.weight(1f).height(48.dp)
+                    .padding(horizontal = 4.dp))
+                Spacer(Modifier.width(8.dp))
+                stepper()
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().heightIn(min = 36.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (showNarrowLabel) Text(
+                    Text(
                         tr(label),
-                        modifier = Modifier.weight(1f).padding(end = 6.dp),
-                        fontSize = 11.sp,
-                        maxLines = 1,
+                        modifier = Modifier.weight(1f).padding(end = 10.dp),
+                        fontSize = 12.sp,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     stepper()
                 }
-                slider(Modifier.fillMaxWidth().height(28.dp))
-            }
-        } else {
-            Row(
-                Modifier.fillMaxWidth().height(38.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    tr(label),
-                    modifier = Modifier.width(labelWidth).padding(end = 4.dp),
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                slider(Modifier.weight(1f).padding(horizontal = 4.dp))
-                Spacer(Modifier.width(4.dp))
-                stepper()
+                slider(Modifier.fillMaxWidth().height(42.dp)
+                    .padding(horizontal = 2.dp))
             }
         }
     }
@@ -1951,8 +2021,8 @@ private fun SmallChip(
     modifier: Modifier = Modifier,
     swatch: Color? = null,
     checkerSwatch: Boolean = false,
-    chipHeight: Dp = 34.dp,
-    contentPadding: Dp = 10.dp,
+    chipHeight: Dp = 40.dp,
+    contentPadding: Dp = 12.dp,
     iconSize: Dp = 16.dp,
     fontSize: TextUnit = 12.sp
 ) {
@@ -2048,11 +2118,11 @@ private fun ChipGrid(
     iconSize: Dp = 16.dp,
     fontSize: TextUnit = 12.sp
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         chips.chunked(columns).forEach { rowChips ->
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 rowChips.forEach { chip ->
                     Box(Modifier.weight(1f)) {
@@ -2075,407 +2145,115 @@ private fun ChipGrid(
 
 private var referenceThumbCounter = 0
 
+// Preview sample supplied by the user: Elvis frog. Filters and
+// adjustments use the photo; layer effects use the cutout so
+// stroke/glow/shadow/bevel read against transparency. Every thumb
+// is split: left half original, right half with the effect.
+object PreviewAssets {
+    var appContext: android.content.Context? = null
+    private var photo: Bitmap? = null
+    private var cutout: Bitmap? = null
+
+    fun frogPhoto(): Bitmap? {
+        photo?.let { if (!it.isRecycled) return it }
+        val ctx = appContext ?: return null
+        val bmp = runCatching {
+            android.graphics.BitmapFactory.decodeResource(
+                ctx.resources, R.drawable.preview_frog_photo
+            )
+        }.getOrNull()
+        photo = bmp
+        return bmp
+    }
+
+    fun frogCutout(): Bitmap? {
+        cutout?.let { if (!it.isRecycled) return it }
+        val ctx = appContext ?: return null
+        val bmp = runCatching {
+            android.graphics.BitmapFactory.decodeResource(
+                ctx.resources, R.drawable.preview_frog
+            )
+        }.getOrNull()
+        cutout = bmp
+        return bmp
+    }
+}
+
 private fun referenceThumb(size: Int, variant: Int = 0): Bitmap {
+    val frog = PreviewAssets.frogPhoto()
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(bmp)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    val s = size.toFloat()
-    fun rgb(r: Int, g: Int, b: Int) = AndroidColor.rgb(r, g, b)
-    fun argb(a: Int, r: Int, g: Int, b: Int) = AndroidColor.argb(a, r, g, b)
-    // sky top, sky bottom, sun, far hill, near hill, hair, outfit, accent
-    val palettes = listOf(
-        intArrayOf(
-            rgb(58, 122, 196), rgb(190, 224, 248), rgb(255, 214, 110),
-            rgb(96, 130, 168), rgb(64, 150, 92), rgb(84, 52, 120),
-            rgb(226, 84, 120), rgb(255, 170, 196)
-        ),
-        intArrayOf(
-            rgb(92, 58, 148), rgb(248, 170, 138), rgb(255, 224, 150),
-            rgb(84, 70, 122), rgb(54, 104, 84), rgb(38, 34, 64),
-            rgb(70, 120, 200), rgb(255, 196, 120)
-        ),
-        intArrayOf(
-            rgb(16, 26, 78), rgb(92, 118, 196), rgb(246, 242, 220),
-            rgb(44, 58, 108), rgb(36, 82, 72), rgb(214, 220, 238),
-            rgb(120, 70, 180), rgb(150, 220, 255)
-        ),
-        intArrayOf(
-            rgb(110, 176, 226), rgb(252, 216, 230), rgb(255, 244, 196),
-            rgb(128, 116, 162), rgb(92, 176, 112), rgb(240, 140, 170),
-            rgb(84, 150, 220), rgb(255, 150, 180)
-        ),
-        intArrayOf(
-            rgb(34, 120, 140), rgb(178, 236, 220), rgb(255, 236, 170),
-            rgb(58, 112, 120), rgb(44, 140, 96), rgb(150, 60, 52),
-            rgb(250, 180, 70), rgb(255, 220, 150)
-        ),
-        intArrayOf(
-            rgb(150, 70, 120), rgb(252, 196, 170), rgb(255, 226, 160),
-            rgb(110, 76, 120), rgb(70, 128, 88), rgb(52, 90, 160),
-            rgb(240, 110, 90), rgb(255, 190, 200)
+    if (frog == null) {
+        canvas.drawColor(AndroidColor.rgb(0, 183, 232))
+        return bmp
+    }
+    // Varied crops of the same sample: full body, portrait, torso.
+    val src = when (((variant % 3) + 3) % 3) {
+        1 -> Rect(
+            (frog.width * 0.18f).toInt(), 0,
+            (frog.width * 0.82f).toInt(), (frog.height * 0.64f).toInt()
         )
+        2 -> Rect(
+            (frog.width * 0.08f).toInt(), (frog.height * 0.12f).toInt(),
+            (frog.width * 0.92f).toInt(), (frog.height * 0.96f).toInt()
+        )
+        else -> Rect(0, 0, frog.width, frog.height)
+    }
+    canvas.drawBitmap(
+        frog, src, Rect(0, 0, size, size),
+        Paint(Paint.FILTER_BITMAP_FLAG)
     )
-    val p = palettes[((variant % palettes.size) + palettes.size) %
-        palettes.size]
-    paint.shader = android.graphics.LinearGradient(
-        0f, 0f, 0f, s * 0.78f, p[0], p[1],
-        android.graphics.Shader.TileMode.CLAMP
-    )
-    canvas.drawRect(0f, 0f, s, s, paint)
-    paint.shader = null
-    // sun/moon with soft glow rings
-    for ((r, a) in listOf(0.22f to 36, 0.17f to 56, 0.125f to 255)) {
-        paint.color = argb(
-            a, AndroidColor.red(p[2]), AndroidColor.green(p[2]),
-            AndroidColor.blue(p[2])
-        )
-        canvas.drawCircle(s * 0.77f, s * 0.22f, s * r, paint)
-    }
-    // clouds: overlapping soft ellipses
-    paint.color = argb(190, 255, 255, 255)
-    fun cloud(cx: Float, cy: Float, w: Float) {
-        canvas.drawOval(
-            s * (cx - w), s * (cy - w * 0.22f),
-            s * (cx + w), s * (cy + w * 0.22f), paint
-        )
-        canvas.drawOval(
-            s * (cx - w * 0.55f), s * (cy - w * 0.42f),
-            s * (cx + w * 0.35f), s * (cy + w * 0.16f), paint
-        )
-        canvas.drawOval(
-            s * (cx + w * 0.05f), s * (cy - w * 0.36f),
-            s * (cx + w * 0.8f), s * (cy + w * 0.14f), paint
-        )
-    }
-    cloud(0.24f, 0.16f, 0.17f)
-    cloud(0.58f, 0.09f, 0.12f)
-    cloud(0.88f, 0.38f, 0.13f)
-    // birds
-    paint.color = argb(170, 30, 34, 54)
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = s * 0.012f
-    paint.strokeCap = Paint.Cap.ROUND
-    for ((bx, by, bw) in listOf(
-        Triple(0.34f, 0.28f, 0.035f), Triple(0.44f, 0.24f, 0.028f),
-        Triple(0.16f, 0.34f, 0.026f)
-    )) {
-        val bird = android.graphics.Path().apply {
-            moveTo(s * (bx - bw), s * by)
-            quadTo(s * bx, s * (by - bw * 0.7f), s * bx, s * by)
-            quadTo(
-                s * bx, s * (by - bw * 0.7f), s * (bx + bw), s * by
-            )
-        }
-        canvas.drawPath(bird, paint)
-    }
-    paint.style = Paint.Style.FILL
-    // layered mountains with snow caps and shading
-    fun mountain(points: List<Pair<Float, Float>>, color: Int) {
-        paint.color = color
-        val path = android.graphics.Path().apply {
-            moveTo(0f, s * 0.78f)
-            points.forEach { (x, y) -> lineTo(s * x, s * y) }
-            lineTo(s, s * 0.78f)
-            close()
-        }
-        canvas.drawPath(path, paint)
-    }
-    mountain(
-        listOf(0.16f to 0.52f, 0.34f to 0.34f, 0.52f to 0.56f,
-            0.7f to 0.4f, 0.88f to 0.6f), p[3]
-    )
-    paint.color = argb(220, 255, 255, 255)
-    for ((px, py) in listOf(0.34f to 0.34f, 0.7f to 0.4f)) {
-        val cap = android.graphics.Path().apply {
-            moveTo(s * (px - 0.055f), s * (py + 0.07f))
-            lineTo(s * px, s * py)
-            lineTo(s * (px + 0.055f), s * (py + 0.07f))
-            lineTo(s * (px + 0.02f), s * (py + 0.045f))
-            lineTo(s * px, s * (py + 0.075f))
-            lineTo(s * (px - 0.02f), s * (py + 0.045f))
-            close()
-        }
-        canvas.drawPath(cap, paint)
-    }
-    // ground with gradient and a winding path
-    paint.shader = android.graphics.LinearGradient(
-        0f, s * 0.7f, 0f, s, p[4],
-        AndroidColor.rgb(
-            (AndroidColor.red(p[4]) * 0.55f).toInt(),
-            (AndroidColor.green(p[4]) * 0.55f).toInt(),
-            (AndroidColor.blue(p[4]) * 0.55f).toInt()
-        ),
-        android.graphics.Shader.TileMode.CLAMP
-    )
-    canvas.drawRect(0f, s * 0.72f, s, s, paint)
-    paint.shader = null
-    paint.color = argb(150, 246, 226, 180)
-    val groundPath = android.graphics.Path().apply {
-        moveTo(s * 0.44f, s)
-        quadTo(s * 0.5f, s * 0.86f, s * 0.47f, s * 0.74f)
-        lineTo(s * 0.56f, s * 0.74f)
-        quadTo(s * 0.58f, s * 0.88f, s * 0.66f, s)
-        close()
-    }
-    canvas.drawPath(groundPath, paint)
-    // sakura tree on the left, torii accent on the right (alternating)
-    if (variant % 2 == 0) {
-        paint.color = rgb(92, 58, 44)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = s * 0.035f
-        val trunk = android.graphics.Path().apply {
-            moveTo(s * 0.1f, s * 0.78f)
-            quadTo(s * 0.12f, s * 0.58f, s * 0.18f, s * 0.44f)
-            moveTo(s * 0.14f, s * 0.56f)
-            quadTo(s * 0.05f, s * 0.48f, s * 0.02f, s * 0.4f)
-            moveTo(s * 0.16f, s * 0.5f)
-            quadTo(s * 0.26f, s * 0.42f, s * 0.32f, s * 0.36f)
-        }
-        canvas.drawPath(trunk, paint)
-        paint.style = Paint.Style.FILL
-        var seed = variant * 7919 + 13
-        fun rnd(): Float {
-            seed = seed * 1103515245 + 12345
-            return ((seed ushr 8) % 1000) / 1000f
-        }
-        repeat(46) {
-            val cx = 0.02f + rnd() * 0.34f
-            val cy = 0.26f + rnd() * 0.24f
-            paint.color = argb(
-                150 + (rnd() * 100).toInt(),
-                250, 170 + (rnd() * 50).toInt(), 200
-            )
-            canvas.drawCircle(
-                s * cx, s * cy, s * (0.02f + rnd() * 0.03f), paint
-            )
-        }
-        repeat(18) {
-            paint.color = argb(200, 255, 190, 215)
-            val px = rnd()
-            val py = 0.4f + rnd() * 0.45f
-            canvas.drawOval(
-                s * px, s * py, s * (px + 0.018f), s * (py + 0.01f), paint
-            )
-        }
-    } else {
-        paint.color = rgb(196, 62, 52)
-        canvas.drawRect(s * 0.8f, s * 0.5f, s * 0.845f, s * 0.78f, paint)
-        canvas.drawRect(s * 0.925f, s * 0.5f, s * 0.97f, s * 0.78f, paint)
-        canvas.drawRect(s * 0.76f, s * 0.44f, s * 1.01f, s * 0.485f, paint)
-        canvas.drawRect(s * 0.79f, s * 0.55f, s * 0.98f, s * 0.58f, paint)
-        paint.color = rgb(150, 42, 38)
-        canvas.drawRect(s * 0.76f, s * 0.44f, s * 1.01f, s * 0.46f, paint)
-    }
-    // character: long hair, face, sailor outfit, skirt, legs
-    val cx = 0.52f
-    paint.color = argb(70, 0, 0, 0)
-    canvas.drawOval(s * 0.4f, s * 0.93f, s * 0.65f, s * 0.985f, paint)
-    paint.color = p[5]
-    val hairBack = android.graphics.Path().apply {
-        moveTo(s * (cx - 0.085f), s * 0.46f)
-        quadTo(s * (cx - 0.14f), s * 0.66f, s * (cx - 0.115f), s * 0.84f)
-        quadTo(s * (cx - 0.07f), s * 0.78f, s * (cx - 0.06f), s * 0.86f)
-        quadTo(s * cx, s * 0.79f, s * (cx + 0.06f), s * 0.86f)
-        quadTo(s * (cx + 0.07f), s * 0.78f, s * (cx + 0.115f), s * 0.84f)
-        quadTo(s * (cx + 0.14f), s * 0.66f, s * (cx + 0.085f), s * 0.46f)
-        quadTo(s * cx, s * 0.38f, s * (cx - 0.085f), s * 0.46f)
-        close()
-    }
-    canvas.drawPath(hairBack, paint)
-    // legs, socks, shoes
-    paint.color = rgb(250, 216, 198)
-    canvas.drawRoundRect(
-        s * (cx - 0.045f), s * 0.8f, s * (cx - 0.012f), s * 0.94f,
-        s * 0.014f, s * 0.014f, paint
-    )
-    canvas.drawRoundRect(
-        s * (cx + 0.012f), s * 0.8f, s * (cx + 0.045f), s * 0.94f,
-        s * 0.014f, s * 0.014f, paint
-    )
-    paint.color = rgb(255, 255, 255)
-    canvas.drawRect(s * (cx - 0.045f), s * 0.895f, s * (cx - 0.012f), s * 0.925f, paint)
-    canvas.drawRect(s * (cx + 0.012f), s * 0.895f, s * (cx + 0.045f), s * 0.925f, paint)
-    paint.color = rgb(60, 44, 52)
-    canvas.drawRoundRect(
-        s * (cx - 0.055f), s * 0.925f, s * (cx - 0.005f), s * 0.955f,
-        s * 0.012f, s * 0.012f, paint
-    )
-    canvas.drawRoundRect(
-        s * (cx + 0.005f), s * 0.925f, s * (cx + 0.055f), s * 0.955f,
-        s * 0.012f, s * 0.012f, paint
-    )
-    // skirt with pleats
-    paint.color = p[6]
-    val skirt = android.graphics.Path().apply {
-        moveTo(s * (cx - 0.055f), s * 0.7f)
-        lineTo(s * (cx + 0.055f), s * 0.7f)
-        lineTo(s * (cx + 0.105f), s * 0.83f)
-        quadTo(s * cx, s * 0.855f, s * (cx - 0.105f), s * 0.83f)
-        close()
-    }
-    canvas.drawPath(skirt, paint)
-    paint.color = argb(90, 0, 0, 0)
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = s * 0.008f
-    for (i in -2..2) {
-        canvas.drawLine(
-            s * (cx + i * 0.022f), s * 0.71f,
-            s * (cx + i * 0.04f), s * 0.835f, paint
-        )
-    }
-    paint.style = Paint.Style.FILL
-    // torso, sailor collar, bow, arms
-    paint.color = rgb(252, 252, 255)
-    val torso = android.graphics.Path().apply {
-        moveTo(s * (cx - 0.06f), s * 0.58f)
-        quadTo(s * cx, s * 0.55f, s * (cx + 0.06f), s * 0.58f)
-        lineTo(s * (cx + 0.052f), s * 0.71f)
-        lineTo(s * (cx - 0.052f), s * 0.71f)
-        close()
-    }
-    canvas.drawPath(torso, paint)
-    paint.color = p[6]
-    val collar = android.graphics.Path().apply {
-        moveTo(s * (cx - 0.065f), s * 0.575f)
-        lineTo(s * cx, s * 0.645f)
-        lineTo(s * (cx + 0.065f), s * 0.575f)
-        lineTo(s * (cx + 0.04f), s * 0.56f)
-        lineTo(s * cx, s * 0.61f)
-        lineTo(s * (cx - 0.04f), s * 0.56f)
-        close()
-    }
-    canvas.drawPath(collar, paint)
-    paint.color = p[7]
-    canvas.drawCircle(s * cx, s * 0.635f, s * 0.016f, paint)
-    val bowL = android.graphics.Path().apply {
-        moveTo(s * cx, s * 0.635f)
-        lineTo(s * (cx - 0.045f), s * 0.61f)
-        lineTo(s * (cx - 0.04f), s * 0.665f)
-        close()
-    }
-    val bowR = android.graphics.Path().apply {
-        moveTo(s * cx, s * 0.635f)
-        lineTo(s * (cx + 0.045f), s * 0.61f)
-        lineTo(s * (cx + 0.04f), s * 0.665f)
-        close()
-    }
-    canvas.drawPath(bowL, paint)
-    canvas.drawPath(bowR, paint)
-    paint.color = rgb(250, 216, 198)
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = s * 0.026f
-    paint.strokeCap = Paint.Cap.ROUND
-    canvas.drawLine(s * (cx - 0.058f), s * 0.6f, s * (cx - 0.095f), s * 0.72f, paint)
-    canvas.drawLine(s * (cx + 0.058f), s * 0.6f, s * (cx + 0.1f), s * 0.68f, paint)
-    paint.style = Paint.Style.FILL
-    // face
-    paint.color = rgb(252, 222, 204)
-    canvas.drawOval(
-        s * (cx - 0.062f), s * 0.435f, s * (cx + 0.062f), s * 0.575f, paint
-    )
-    // bangs with points and side locks
-    paint.color = p[5]
-    val bangs = android.graphics.Path().apply {
-        moveTo(s * (cx - 0.068f), s * 0.52f)
-        quadTo(s * (cx - 0.075f), s * 0.41f, s * cx, s * 0.405f)
-        quadTo(s * (cx + 0.075f), s * 0.41f, s * (cx + 0.068f), s * 0.52f)
-        lineTo(s * (cx + 0.045f), s * 0.475f)
-        lineTo(s * (cx + 0.028f), s * 0.515f)
-        lineTo(s * (cx + 0.008f), s * 0.47f)
-        lineTo(s * (cx - 0.012f), s * 0.515f)
-        lineTo(s * (cx - 0.032f), s * 0.47f)
-        lineTo(s * (cx - 0.05f), s * 0.51f)
-        close()
-    }
-    canvas.drawPath(bangs, paint)
-    canvas.drawRoundRect(
-        s * (cx - 0.082f), s * 0.47f, s * (cx - 0.058f), s * 0.66f,
-        s * 0.012f, s * 0.012f, paint
-    )
-    canvas.drawRoundRect(
-        s * (cx + 0.058f), s * 0.47f, s * (cx + 0.082f), s * 0.66f,
-        s * 0.012f, s * 0.012f, paint
-    )
-    // hair shine and ribbon
-    paint.color = argb(110, 255, 255, 255)
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = s * 0.014f
-    val shine = android.graphics.Path().apply {
-        moveTo(s * (cx - 0.045f), s * 0.445f)
-        quadTo(s * cx, s * 0.42f, s * (cx + 0.045f), s * 0.445f)
-    }
-    canvas.drawPath(shine, paint)
-    paint.style = Paint.Style.FILL
-    paint.color = p[7]
-    canvas.drawCircle(s * (cx + 0.062f), s * 0.435f, s * 0.02f, paint)
-    canvas.drawCircle(s * (cx + 0.09f), s * 0.42f, s * 0.016f, paint)
-    // eyes, brows, blush, mouth
-    for (side in listOf(-1f, 1f)) {
-        val ex = cx + side * 0.03f
-        paint.color = rgb(255, 255, 255)
-        canvas.drawOval(
-            s * (ex - 0.013f), s * 0.5f, s * (ex + 0.013f), s * 0.535f, paint
-        )
-        paint.color = p[6]
-        canvas.drawOval(
-            s * (ex - 0.01f), s * 0.502f, s * (ex + 0.01f), s * 0.533f, paint
-        )
-        paint.color = rgb(28, 24, 40)
-        canvas.drawOval(
-            s * (ex - 0.005f), s * 0.51f, s * (ex + 0.005f), s * 0.53f, paint
-        )
-        paint.color = rgb(255, 255, 255)
-        canvas.drawCircle(s * (ex - 0.004f), s * 0.51f, s * 0.004f, paint)
-        paint.color = rgb(40, 32, 48)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = s * 0.007f
-        val lash = android.graphics.Path().apply {
-            moveTo(s * (ex - 0.014f), s * 0.505f)
-            quadTo(s * ex, s * 0.492f, s * (ex + 0.014f), s * 0.505f)
-        }
-        canvas.drawPath(lash, paint)
-        paint.style = Paint.Style.FILL
-        paint.color = argb(120, 250, 140, 160)
-        canvas.drawOval(
-            s * (ex + side * 0.012f - 0.014f), s * 0.532f,
-            s * (ex + side * 0.012f + 0.014f), s * 0.548f, paint
-        )
-    }
-    paint.color = rgb(190, 90, 100)
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = s * 0.007f
-    val mouth = android.graphics.Path().apply {
-        moveTo(s * (cx - 0.01f), s * 0.552f)
-        quadTo(s * cx, s * 0.562f, s * (cx + 0.01f), s * 0.552f)
-    }
-    canvas.drawPath(mouth, paint)
-    paint.style = Paint.Style.FILL
-    // foreground grass blades and flowers
-    var seed2 = variant * 104729 + 7
-    fun rnd2(): Float {
-        seed2 = seed2 * 1103515245 + 12345
-        return ((seed2 ushr 8) % 1000) / 1000f
-    }
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = s * 0.008f
-    repeat(36) {
-        val gx = rnd2()
-        val gy = 0.86f + rnd2() * 0.13f
-        paint.color = argb(190, 40, 130, 70)
-        canvas.drawLine(
-            s * gx, s * gy, s * (gx + (rnd2() - 0.5f) * 0.03f),
-            s * (gy - 0.03f - rnd2() * 0.03f), paint
-        )
-    }
-    paint.style = Paint.Style.FILL
-    repeat(16) {
-        paint.color = if (it % 3 == 0) p[7] else rgb(255, 255, 255)
-        canvas.drawCircle(
-            s * rnd2(), s * (0.84f + rnd2() * 0.14f),
-            s * 0.008f, paint
-        )
-    }
     return bmp
+}
+
+private fun effectPreviewBase(size: Int): Bitmap {
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val frog = PreviewAssets.frogCutout() ?: return bmp
+    val canvas = AndroidCanvas(bmp)
+    val maxH = size * 0.86f
+    val scale = maxH / maxOf(1, frog.height)
+    val w = frog.width * scale
+    val left = (size - w) / 2f
+    val top = (size - maxH) / 2f
+    canvas.drawBitmap(
+        frog, null,
+        android.graphics.RectF(left, top, left + w, top + maxH),
+        Paint(Paint.FILTER_BITMAP_FLAG)
+    )
+    return bmp
+}
+
+private fun splitPreview(original: Bitmap, processed: Bitmap): Bitmap {
+    val w = processed.width
+    val h = processed.height
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = AndroidCanvas(out)
+    canvas.drawBitmap(processed, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+    canvas.save()
+    canvas.clipRect(0, 0, w / 2, h)
+    if (original.width == w && original.height == h) {
+        canvas.drawBitmap(
+            original, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG)
+        )
+    } else {
+        canvas.drawBitmap(
+            original, null, Rect(0, 0, w, h),
+            Paint(Paint.FILTER_BITMAP_FLAG)
+        )
+    }
+    canvas.restore()
+    val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.WHITE
+        strokeWidth = maxOf(1.5f, w * 0.018f)
+    }
+    canvas.drawLine(w / 2f, 0f, w / 2f, h.toFloat(), divider)
+    divider.color = AndroidColor.argb(140, 0, 0, 0)
+    divider.strokeWidth = maxOf(0.75f, w * 0.008f)
+    canvas.drawLine(
+        w / 2f + divider.strokeWidth * 2f, 0f,
+        w / 2f + divider.strokeWidth * 2f, h.toFloat(), divider
+    )
+    return out
 }
 
 private fun thumbSource(editor: EditorState, size: Int = 112): Bitmap? {
@@ -2506,11 +2284,11 @@ private fun PresetThumbGrid(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = (maxWidth.value / 72f).toInt().coerceIn(3, 6)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items.chunked(columns).forEach { rowItems ->
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     rowItems.forEach { (key, label, selected) ->
                         Column(
@@ -3588,7 +3366,8 @@ private fun InAppGalleryDialog(
 private fun FontManagerDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var fonts by remember { mutableStateOf(loadImportedFonts(context)) }
+    val fonts = FontRegistry.names
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { loadImportedFonts(context) } }
     val selected = remember { mutableStateListOf<String>() }
     var confirmDelete by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -3601,7 +3380,7 @@ private fun FontManagerDialog(onDismiss: () -> Unit) {
                     val (imported, skipped) = withContext(Dispatchers.IO) {
                         importFonts(context, uris)
                     }
-                    fonts = loadImportedFonts(context)
+                    loadImportedFonts(context)
                     status = "${imported.size} fonte(s) importada(s)" +
                         if (skipped > 0) ", $skipped ignorada(s)" else ""
                 }
@@ -3710,7 +3489,7 @@ private fun FontManagerDialog(onDismiss: () -> Unit) {
                             onClick = {
                                 deleteImportedFont(context, name)
                                 selected.remove(name)
-                                fonts = loadImportedFonts(context)
+                                loadImportedFonts(context)
                             },
                             modifier = Modifier.size(36.dp)
                         ) {
@@ -3837,7 +3616,7 @@ private fun FontManagerDialog(onDismiss: () -> Unit) {
                         deleteImportedFont(context, it)
                     }
                     selected.clear()
-                    fonts = loadImportedFonts(context)
+                    loadImportedFonts(context)
                     confirmDelete = false
                 }) { Text(tr("Excluir")) }
             },
@@ -7033,7 +6812,7 @@ private fun EditorScreen(
         }
     }
     var dockCollapsed by rememberSaveable { mutableStateOf(false) }
-    var panelInteraction by remember { mutableLongStateOf(0L) }
+    val panelInteractionRef = remember { longArrayOf(System.nanoTime()) }
     var autoHidePanels by remember {
         mutableStateOf(
             tipsContext.getSharedPreferences(
@@ -7041,10 +6820,15 @@ private fun EditorScreen(
             ).getBoolean("auto_hide_panels", false)
         )
     }
-    LaunchedEffect(autoHidePanels, panel, editor.tool, editor.tick, dockCollapsed, panelInteraction) {
+    LaunchedEffect(autoHidePanels, panel, dockCollapsed) {
         if (autoHidePanels && panel != Panel.NONE && !dockCollapsed) {
-            delay(8000)
-            dockCollapsed = true
+            while (true) {
+                delay(1000)
+                if (System.nanoTime() - panelInteractionRef[0] > 8_000_000_000L) {
+                    dockCollapsed = true
+                    break
+                }
+            }
         }
     }
     BackHandler(
@@ -7629,6 +7413,10 @@ private fun EditorScreen(
         val panelMaxHeight = when {
             wideDock -> panelBudget
             filtersStrip -> minOf(panelBudget, boxMaxHeight * 0.62f)
+            dockPanel == Panel.EFFECTS ->
+                minOf(panelBudget, boxMaxHeight * 0.60f)
+            dockPanel == Panel.LAYERS ->
+                minOf(panelBudget, boxMaxHeight * 0.62f)
             else -> minOf(panelBudget, boxMaxHeight * 0.80f)
         }
         Box(
@@ -7700,6 +7488,9 @@ private fun EditorScreen(
                     displayPanel == Panel.LAYERS -> minOf(
                         324, LocalConfiguration.current.screenWidthDp - 36
                     )
+                    displayPanel == Panel.EFFECTS -> minOf(
+                        276, LocalConfiguration.current.screenWidthDp - 96
+                    )
                     else -> minOf(
                         300, LocalConfiguration.current.screenWidthDp - 84
                     )
@@ -7730,8 +7521,10 @@ MaterialTheme.colorScheme.outlineVariant
                         awaitPointerEventScope {
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                                if (event.changes.any { it.pressed }) {
-                                    panelInteraction = System.nanoTime()
+                                if (event.changes.any {
+                                        it.pressed && !it.previousPressed
+                                    }) {
+                                    panelInteractionRef[0] = System.nanoTime()
                                 }
                             }
                         }
@@ -7758,6 +7551,12 @@ MaterialTheme.colorScheme.outlineVariant
                                         324,
                                         LocalConfiguration.current
                                             .screenWidthDp - 36
+                                    ).dp
+                                } else if (displayPanel == Panel.EFFECTS) {
+                                    minOf(
+                                        276,
+                                        LocalConfiguration.current
+                                            .screenWidthDp - 96
                                     ).dp
                                 } else {
                                     minOf(
@@ -7869,7 +7668,8 @@ MaterialTheme.colorScheme.outlineVariant
                         Panel.FILTERS -> FiltersPanel(
                             editor = editor,
                             setPreview = { previewBitmap = it },
-                            onClose = { panel = Panel.NONE }
+                            onClose = { panel = Panel.NONE },
+                            onOpenAdjust = { panel = Panel.ADJUST }
                         )
                         Panel.HISTORY -> HistoryPanel(editor = editor)
                         Panel.EFFECTS -> EffectsPanel(editor = editor, onClose = { panel = Panel.NONE })
@@ -8188,7 +7988,8 @@ private fun LanguagePickerDialog(onDismiss: () -> Unit) {
 private fun UiFontPickerDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var imported by remember { mutableStateOf(loadImportedFonts(context)) }
+    val imported = FontRegistry.names
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { loadImportedFonts(context) } }
     val current = uiFontState.value
 
     fun select(key: String) {
@@ -8208,7 +8009,7 @@ private fun UiFontPickerDialog(onDismiss: () -> Unit) {
                         importFonts(context, listOf(uri))
                     }
                 }
-                imported = loadImportedFonts(context)
+                loadImportedFonts(context)
                 val alreadyImported = queryDisplayName(context, uri)
                     ?.substringBeforeLast('.')
                     ?.let { base ->
@@ -8279,7 +8080,7 @@ private fun UiFontPickerDialog(onDismiss: () -> Unit) {
                 HapticIconButton(
                     onClick = {
                         deleteImportedFont(context, deletableName)
-                        imported = loadImportedFonts(context)
+                        loadImportedFonts(context)
                         if (current == "imported:$deletableName") {
                             select("inter")
                         }
@@ -8843,7 +8644,7 @@ private fun SettingsScreen(
                                                     ).apply()
                                                 },
                                                 Modifier.fillMaxWidth(),
-                                                labelWidth = 104.dp
+                                                labelWidth = 80.dp, valueWidth = 42.dp
                                             )
                                             Spacer(Modifier.height(8.dp))
                                             HapticOutlinedButton(
@@ -9007,7 +8808,7 @@ private fun SettingsScreen(
                                                 }
                                             },
                                             columns = 3,
-                                            chipHeight = 38.dp
+                                            chipHeight = 40.dp
                                         )
                                     }
                                     HorizontalDivider(
@@ -9092,7 +8893,7 @@ private fun SettingsScreen(
                                                     }
                                                 },
                                             columns = 4,
-                                            chipHeight = 38.dp,
+                                            chipHeight = 40.dp,
                                             contentPadding = 4.dp
                                         )
                                     }
@@ -9123,8 +8924,21 @@ private fun BugReportContent() {
     val photoBitmap = remember(photoUri) {
         photoUri?.let { uri ->
             runCatching {
+                val bounds = android.graphics.BitmapFactory.Options()
+                    .apply { inJustDecodeBounds = true }
                 context.contentResolver.openInputStream(uri)?.use {
-                    android.graphics.BitmapFactory.decodeStream(it)
+                    android.graphics.BitmapFactory.decodeStream(it, null, bounds)
+                }
+                var sample = 1
+                while (bounds.outWidth / sample > 1024 ||
+                    bounds.outHeight / sample > 1024
+                ) sample *= 2
+                context.contentResolver.openInputStream(uri)?.use {
+                    android.graphics.BitmapFactory.decodeStream(
+                        it, null,
+                        android.graphics.BitmapFactory.Options()
+                            .apply { inSampleSize = sample }
+                    )
                 }
             }.getOrNull()
         }
@@ -9289,7 +9103,7 @@ private fun ThemePickerDialog(onDismiss: () -> Unit) {
         title = { Text(tr("Tema"), fontSize = 17.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemeMode.entries.forEach { mode ->
+                ThemeMode.values().forEach { mode ->
                     val preview = previewScheme(mode)
                     val selected = mode == current
                     Surface(
@@ -10337,7 +10151,7 @@ private fun ToolStrip(
         ) {
             Column(Modifier.padding(12.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().height(32.dp),
+                    Modifier.fillMaxWidth().height(36.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -10640,15 +10454,19 @@ private fun SelectionActions(editor: EditorState, toast: (String) -> Unit, wrap:
     fun smartSelect(invert: Boolean, label: String) {
         scope.launch {
             withLoading {
+                val src = editor.activeCopy() ?: editor.renderPreview(null)
                 val result = withContext(Dispatchers.Default) {
-                    segmentSubject(editor.renderPreview(null))
+                    segmentSubject(src)
                 }
                 if (result == null) {
                     toast("Modelo de assunto indisponível neste aparelho")
                 } else {
-                    editor.setSelectionFromAlpha(
-                        result.confidence, result.width, result.height, invert
-                    )
+                    val alpha = withContext(Dispatchers.Default) {
+                        refineSubjectAlpha(
+                            result, editor.docW, editor.docH, 0.5f, 1f, src
+                        )
+                    }
+                    editor.selectFromAlphaBytes(alpha, invert)
                     toast(label)
                 }
             }
@@ -10752,11 +10570,11 @@ private fun SelectionActions(editor: EditorState, toast: (String) -> Unit, wrap:
 @Composable
 private fun HintText(text: String) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(38.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            tr(text), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            tr(text), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -10807,7 +10625,7 @@ private fun BrushSliders(
                     "Tam.", editor.brushSize, 1f..800f,
                     "${editor.brushSize.roundToInt()}",
                     { editor.brushSize = it },
-                    Modifier.weight(1f), labelWidth = 40.dp, valueWidth = 40.dp
+                    Modifier.weight(1f), labelWidth = 40.dp, valueWidth = 40.dp, dense = true
                 )
                 if (showHardnessFlow) {
                     Spacer(Modifier.width(8.dp))
@@ -10832,39 +10650,39 @@ private fun BrushSliders(
                 { editor.brushOpacity = it },
                 Modifier.fillMaxWidth()
                     .padding(end = if (showHardnessFlow) 44.dp else 0.dp),
-                labelWidth = 40.dp, valueWidth = 40.dp
+                labelWidth = 40.dp, valueWidth = 40.dp, dense = true
             )
         }
         if (extra && showHardnessFlow) {
-            Row(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
                 CompactSlider(
                     "Dureza", editor.brushHardness, 0f..1f,
                     "${(editor.brushHardness * 100).roundToInt()}%",
                     { editor.brushHardness = it },
-                    Modifier.weight(1f), labelWidth = 44.dp, valueWidth = 34.dp
+                    Modifier.fillMaxWidth(), labelWidth = 44.dp, valueWidth = 34.dp, dense = true
                 )
                 Spacer(Modifier.width(14.dp))
                 CompactSlider(
                     "Fluxo", editor.brushFlow, 0f..1f,
                     "${(editor.brushFlow * 100).roundToInt()}%",
                     { editor.brushFlow = it },
-                    Modifier.weight(1f), labelWidth = 36.dp, valueWidth = 34.dp
+                    Modifier.fillMaxWidth(), labelWidth = 36.dp, valueWidth = 34.dp, dense = true
                 )
                 Spacer(Modifier.width(36.dp))
             }
-            Row(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
                 CompactSlider(
                     "Espaço", editor.brushSpacing, 0.05f..1.5f,
                     "${(editor.brushSpacing * 100).roundToInt()}%",
                     { editor.brushSpacing = it },
-                    Modifier.weight(1f), labelWidth = 44.dp, valueWidth = 38.dp
+                    Modifier.fillMaxWidth(), labelWidth = 44.dp, valueWidth = 38.dp, dense = true
                 )
                 Spacer(Modifier.width(14.dp))
                 CompactSlider(
                     "Estab.", editor.brushSmoothing, 0f..1f,
                     "${(editor.brushSmoothing * 100).roundToInt()}%",
                     { editor.brushSmoothing = it },
-                    Modifier.weight(1f), labelWidth = 38.dp, valueWidth = 38.dp
+                    Modifier.fillMaxWidth(), labelWidth = 38.dp, valueWidth = 38.dp, dense = true
                 )
                 Spacer(Modifier.width(36.dp))
             }
@@ -10877,7 +10695,7 @@ private fun BrushSliders(
                     "Textura", editor.brushTexture, 0f..1f,
                     "${(editor.brushTexture * 100).roundToInt()}%",
                     { editor.brushTexture = it },
-                    Modifier.width(220.dp), labelWidth = 44.dp, valueWidth = 38.dp
+                    Modifier.width(300.dp), labelWidth = 44.dp, valueWidth = 38.dp, dense = true
                 )
                 Spacer(Modifier.width(8.dp))
                 SmallChip(
@@ -10916,35 +10734,35 @@ private fun BrushSliders(
         }
         return
     }
-    Row(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth()) {
         CompactSlider(
             "Tamanho", editor.brushSize, 1f..800f,
             "${editor.brushSize.roundToInt()}",
             { editor.brushSize = it },
-            Modifier.weight(1f), labelWidth = 52.dp, valueWidth = 34.dp
+            Modifier.fillMaxWidth(), labelWidth = 52.dp, valueWidth = 34.dp
         )
         Spacer(Modifier.width(8.dp))
         CompactSlider(
             "Opacidade", editor.brushOpacity, 0f..1f,
             "${(editor.brushOpacity * 100).roundToInt()}%",
             { editor.brushOpacity = it },
-            Modifier.weight(1f), labelWidth = 52.dp, valueWidth = 34.dp
+            Modifier.fillMaxWidth(), labelWidth = 52.dp, valueWidth = 34.dp
         )
     }
     if (showHardnessFlow) {
-        Row(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
             CompactSlider(
                 "Dureza", editor.brushHardness, 0f..1f,
                 "${(editor.brushHardness * 100).roundToInt()}%",
                 { editor.brushHardness = it },
-                Modifier.weight(1f), labelWidth = 52.dp, valueWidth = 34.dp
+                Modifier.fillMaxWidth(), labelWidth = 52.dp, valueWidth = 34.dp
             )
             Spacer(Modifier.width(8.dp))
             CompactSlider(
                 "Fluxo", editor.brushFlow, 0f..1f,
                 "${(editor.brushFlow * 100).roundToInt()}%",
                 { editor.brushFlow = it },
-                Modifier.weight(1f), labelWidth = 52.dp, valueWidth = 34.dp
+                Modifier.fillMaxWidth(), labelWidth = 52.dp, valueWidth = 34.dp
             )
         }
     }
@@ -11223,19 +11041,19 @@ private fun ToolOptionsBar(
                 Tool.PINCEL, Tool.BORRACHA, Tool.BORRAO, Tool.CORRECAO ->
                     BrushSliders(editor, compact = compact)
                 Tool.DEFORMAR -> {
-                    Row(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth()) {
                         CompactSlider(
                             "Tamanho", editor.brushSize, 10f..800f,
                             "${editor.brushSize.roundToInt()}",
                             { editor.brushSize = it },
-                            Modifier.weight(1f), labelWidth = 52.dp, valueWidth = 34.dp
+                            Modifier.fillMaxWidth(), labelWidth = 52.dp, valueWidth = 34.dp
                         )
                         Spacer(Modifier.width(8.dp))
                         CompactSlider(
                             "Força", editor.liquifyStrength, 0.05f..1f,
                             "${(editor.liquifyStrength * 100).roundToInt()}%",
                             { editor.liquifyStrength = it },
-                            Modifier.weight(1f), labelWidth = 40.dp, valueWidth = 38.dp
+                            Modifier.fillMaxWidth(), labelWidth = 40.dp, valueWidth = 38.dp
                         )
                     }
                     if (!compact) HintText(
@@ -11469,7 +11287,7 @@ private fun ToolOptionsBar(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GradientKind.entries.forEach { kind ->
+                        GradientKind.values().forEach { kind ->
                             SmallChip(kind.label, editor.gradientKind == kind, {
                                 editor.gradientKind = kind
                             })
@@ -12243,7 +12061,7 @@ private fun CanvasArea(
         editor.tick, previewBitmap, editor.docW, editor.docH,
         editor.lowQualityPreview, PerfMode.lite, lodBucket
     ) {
-        delay(24)
+        delay(8)
         // Sem delay e sem descartar: se um tick novo chegar durante o
         // render, o efeito reinicia e renderiza o estado mais recente;
         // erro de render mantém o último bitmap válido em vez de
@@ -12301,6 +12119,21 @@ private fun CanvasArea(
             editor.panY.coerceIn(-maxPanY, maxPanY)
     )
 
+    val checkerPaint = remember {
+        val tile = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val tileCanvas = AndroidCanvas(tile)
+        val light = Paint().apply { color = AndroidColor.rgb(204, 204, 204) }
+        val dark = Paint().apply { color = AndroidColor.rgb(153, 153, 153) }
+        tileCanvas.drawRect(0f, 0f, 32f, 32f, light)
+        tileCanvas.drawRect(16f, 0f, 32f, 16f, dark)
+        tileCanvas.drawRect(0f, 16f, 16f, 32f, dark)
+        Paint().apply {
+            shader = android.graphics.BitmapShader(
+                tile, android.graphics.Shader.TileMode.REPEAT,
+                android.graphics.Shader.TileMode.REPEAT
+            )
+        }
+    }
     val points = remember { mutableStateListOf<Offset>() }
     var dragStart by remember { mutableStateOf<Offset?>(null) }
     var dragCurrent by remember { mutableStateOf<Offset?>(null) }
@@ -13618,48 +13451,12 @@ private fun CanvasArea(
         drawRect(canvasSurround, Offset.Zero, size)
         rotate(editor.canvasRotation, origin + Offset(docWpx / 2f, docHpx / 2f)) {
         clipRect(origin.x, origin.y, origin.x + docWpx, origin.y + docHpx) {
-            drawRect(
-                color = Color(0xFFCCCCCC),
-                topLeft = origin,
-                size = Size(docWpx, docHpx)
+            drawContext.canvas.nativeCanvas.save()
+            drawContext.canvas.nativeCanvas.translate(origin.x, origin.y)
+            drawContext.canvas.nativeCanvas.drawRect(
+                0f, 0f, docWpx, docHpx, checkerPaint
             )
-            val cell = 16f
-            val pivot = origin + Offset(docWpx / 2f, docHpx / 2f)
-            val invRad = Math.toRadians(-editor.canvasRotation.toDouble())
-            val corners = listOf(
-                Offset.Zero, Offset(size.width, 0f),
-                Offset(0f, size.height), Offset(size.width, size.height)
-            ).map { corner ->
-                val dx = corner.x - pivot.x
-                val dy = corner.y - pivot.y
-                Offset(
-                    pivot.x + (dx * cos(invRad) - dy * sin(invRad)).toFloat(),
-                    pivot.y + (dx * sin(invRad) + dy * cos(invRad)).toFloat()
-                )
-            }
-            val left = max(origin.x, corners.minOf { it.x })
-            val top = max(origin.y, corners.minOf { it.y })
-            val right = min(origin.x + docWpx, corners.maxOf { it.x })
-            val bottom = min(origin.y + docHpx, corners.maxOf { it.y })
-            val startCol = ((left - origin.x) / cell).toInt()
-            val startRow = ((top - origin.y) / cell).toInt()
-            var row = startRow
-            var y = origin.y + row * cell
-            while (y < bottom) {
-                var col = startCol + if ((row + startCol) % 2 == 0) 1 else 0
-                var x = origin.x + col * cell
-                while (x < right) {
-                    drawRect(
-                        color = Color(0xFF999999),
-                        topLeft = Offset(x, y),
-                        size = Size(cell, cell)
-                    )
-                    col += 2
-                    x += cell * 2f
-                }
-                row++
-                y += cell
-            }
+            drawContext.canvas.nativeCanvas.restore()
         }
 
         val activeLayer = editor.active
@@ -14946,7 +14743,7 @@ private fun LayerSideButton(
 @Composable
 private fun GalleryBackHeader(title: String, onBack: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(40.dp),
+        Modifier.fillMaxWidth().height(44.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         HapticIconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
@@ -14966,21 +14763,26 @@ private fun GalleryBackHeader(title: String, onBack: () -> Unit) {
 
 @Composable
 private fun EffectsPanel(editor: EditorState, onClose: () -> Unit = {}) {
+    // LayerEffects fields are plain vars; reading tick makes changed()
+    // recompose this panel so sliders, chips and numbers stay in sync.
+    val fxTick = editor.tick
     val active = editor.active
-    var selectedEffect by remember(editor.activeIndex) { mutableStateOf("Contorno") }
-    var showGallery by remember(editor.activeIndex) { mutableStateOf(true) }
-    var effectsSnapshot by remember(editor.activeIndex) {
+    val activeLayerId = active?.id ?: -1
+    var selectedEffect by remember(activeLayerId) { mutableStateOf("Contorno") }
+    var showGallery by remember(activeLayerId) { mutableStateOf(true) }
+    var effectsSnapshot by remember(activeLayerId) {
         mutableStateOf<LayerEffects?>(null)
     }
     val effectThumbs = rememberPresetThumbs(
-        listOf(editor.activeIndex, editor.colorFg, editor.colorBg)
+        listOf(activeLayerId, editor.colorFg, editor.colorBg)
     ) {
         listOf(
             "Contorno", "Sombra", "Sombra interna", "Brilho externo",
             "Brilho interno", "Chanfro", "Cor", "Gradiente", "Acetinado", "Padrão xadrez", "Grade", "3D"
         ).mapIndexedNotNull { index, name ->
-            editor.renderEffectThumb(name, referenceThumb(112, index))
-                ?.let { name to it }
+            val base = effectPreviewBase(112)
+            editor.renderEffectThumb(name, base)
+                ?.let { name to splitPreview(base, it) }
         }.toMap()
     }
     fun changed() {
@@ -14989,9 +14791,9 @@ private fun EffectsPanel(editor: EditorState, onClose: () -> Unit = {}) {
     }
     Column(
         Modifier.fillMaxWidth()
-            .heightIn(max = (LocalConfiguration.current.screenHeightDp - if (LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp) 190 else 120).dp)
+            .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.58f).dp)
             .elasticOverscroll().verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = 14.dp, vertical = 6.dp)
     ) {
         if (active == null) {
             HintText("Nenhuma camada ativa")
@@ -15037,7 +14839,15 @@ private fun EffectsPanel(editor: EditorState, onClose: () -> Unit = {}) {
                                 fx.innerGlowOn = !fx.innerGlowOn
                                 if (fx.innerGlowOn) fx.glowColor = editor.colorFg
                             }
-                            "Chanfro" -> fx.bevelOn = !fx.bevelOn
+                            "Chanfro" -> {
+                                fx.bevelOn = !fx.bevelOn
+                                if (fx.bevelOn && fx.bevelSize <= 4f &&
+                                    fx.bevelDepth <= 100f
+                                ) {
+                                    fx.bevelSize = 10f
+                                    fx.bevelDepth = 180f
+                                }
+                            }
                             "Cor" -> {
                                 fx.colorOverlayOn = !fx.colorOverlayOn
                                 if (fx.colorOverlayOn) {
@@ -15074,7 +14884,7 @@ private fun EffectsPanel(editor: EditorState, onClose: () -> Unit = {}) {
                 Text(
                     tr(category), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)
                 )
                 PresetThumbGrid(
                     items = names.map { Triple(it, it, selectedEffect == it) },
@@ -15132,17 +14942,19 @@ private fun EffectsPanel(editor: EditorState, onClose: () -> Unit = {}) {
                         "${fx.strokeSize.roundToInt()} px",
                         { fx.strokeSize = it; changed() }, Modifier.fillMaxWidth()
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SmallChip("Dentro", fx.strokePos == 0, {
-                            fx.strokePos = 0; changed()
-                        })
-                        SmallChip("Centro", fx.strokePos == 1, {
-                            fx.strokePos = 1; changed()
-                        })
-                        SmallChip("Fora", fx.strokePos == 2, {
-                            fx.strokePos = 2; changed()
-                        })
-                    }
+                    ChipGrid(
+                        listOf(
+                            ChipSpec("Dentro", fx.strokePos == 0) {
+                                fx.strokePos = 0; changed()
+                            },
+                            ChipSpec("Centro", fx.strokePos == 1) {
+                                fx.strokePos = 1; changed()
+                            },
+                            ChipSpec("Fora", fx.strokePos == 2) {
+                                fx.strokePos = 2; changed()
+                            }
+                        ), columns = 3
+                    )
                 }
                 "Sombra" -> Column {
                     CompactSlider(
@@ -15176,11 +14988,228 @@ private fun EffectsPanel(editor: EditorState, onClose: () -> Unit = {}) {
                     "${fx.glowSize.roundToInt()} px",
                     { fx.glowSize = it; changed() }, Modifier.fillMaxWidth()
                 )
-                "Chanfro" -> CompactSlider(
-                    "Tamanho", fx.bevelSize, 1f..20f,
-                    "${fx.bevelSize.roundToInt()} px",
-                    { fx.bevelSize = it; changed() }, Modifier.fillMaxWidth()
-                )
+                "Chanfro" -> Column {
+                    var bevelOpenSection by remember(activeLayerId) {
+                        mutableStateOf("Estrutura")
+                    }
+                    @Composable
+                    fun bevelSection(title: String): Boolean {
+                        val open = bevelOpenSection == title
+                        Row(
+                            Modifier.fillMaxWidth().height(32.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    MaterialTheme.colorScheme
+                                        .surfaceContainerHigh
+                                )
+                                .hapticClickable {
+                                    bevelOpenSection =
+                                        if (open) "" else title
+                                }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                tr(title), fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                if (open) Icons.Filled.ExpandLess
+                                else Icons.Filled.ExpandMore,
+                                contentDescription = tr(
+                                    if (open) "Recolher" else "Expandir"
+                                ),
+                                modifier = Modifier.size(17.dp),
+                                tint = MaterialTheme.colorScheme
+                                    .onSurfaceVariant
+                            )
+                        }
+                        if (open) Spacer(Modifier.height(8.dp))
+                        return open
+                    }
+                    @Composable
+                    fun bevelChips(
+                        options: List<Pair<String, Int>>,
+                        current: Int,
+                        onPick: (Int) -> Unit
+                    ) {
+                        options.chunked(2).forEach { rowOptions ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .padding(bottom = 6.dp),
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowOptions.forEach { (label, value) ->
+                                    Box(Modifier.weight(1f)) {
+                                        SmallChip(
+                                            label, current == value,
+                                            { onPick(value); changed() },
+                                            modifier =
+                                                Modifier.fillMaxWidth(),
+                                            chipHeight = 40.dp,
+                                            contentPadding = 8.dp,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
+                                if (rowOptions.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                    @Composable
+                    fun bevelColors(
+                        label: String, current: Int,
+                        onPick: (Int) -> Unit
+                    ) {
+                        Text(
+                            tr(label), fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(top = 4.dp, bottom = 4.dp)
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement =
+                                Arrangement.spacedBy(8.dp),
+                            verticalAlignment =
+                                Alignment.CenterVertically
+                        ) {
+                            listOf(
+                                android.graphics.Color.WHITE,
+                                android.graphics.Color.BLACK,
+                                editor.colorFg, editor.colorBg
+                            ).distinct().forEach { color ->
+                                Box(
+                                    Modifier.weight(1f).height(30.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(color))
+                                        .border(
+                                            if (current == color) 2.dp
+                                            else 1.dp,
+                                            if (current == color) {
+                                                MaterialTheme.colorScheme
+                                                    .primary
+                                            } else {
+                                                MaterialTheme.colorScheme
+                                                    .outlineVariant
+                                            },
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .hapticClickable {
+                                            onPick(color); changed()
+                                        }
+                                )
+                            }
+                        }
+                    }
+                    if (bevelSection("Estrutura")) {
+                    bevelChips(
+                        listOf(
+                            "Chanfro externo" to 0,
+                            "Chanfro interno" to 1,
+                            "Relevo" to 2,
+                            "Entalhe" to 3
+                        ), fx.bevelStyle
+                    ) { fx.bevelStyle = it }
+                    bevelChips(
+                        listOf(
+                            "Suave" to 0, "Cinzel duro" to 1,
+                            "Cinzel suave" to 2
+                        ), fx.bevelTechnique
+                    ) { fx.bevelTechnique = it }
+                    bevelChips(
+                        listOf("Para cima" to 0, "Para baixo" to 1),
+                        fx.bevelDirection
+                    ) { fx.bevelDirection = it }
+                    }
+                    if (bevelSection("Relevo")) {
+                    CompactSlider(
+                        "Profundidade", fx.bevelDepth, 0f..500f,
+                        "${fx.bevelDepth.roundToInt()}%",
+                        { fx.bevelDepth = it; changed() },
+                        Modifier.fillMaxWidth(), snapStep = 5f,
+                        labelWidth = 80.dp, valueWidth = 42.dp
+                    )
+                    CompactSlider(
+                        "Tamanho", fx.bevelSize, 1f..60f,
+                        "${fx.bevelSize.roundToInt()} px",
+                        { fx.bevelSize = it; changed() },
+                        Modifier.fillMaxWidth(), snapStep = 1f,
+                        labelWidth = 80.dp, valueWidth = 42.dp
+                    )
+                    CompactSlider(
+                        "Suavizar", fx.bevelSoften, 0f..30f,
+                        "${fx.bevelSoften.roundToInt()} px",
+                        { fx.bevelSoften = it; changed() },
+                        Modifier.fillMaxWidth(), snapStep = 1f,
+                        labelWidth = 80.dp, valueWidth = 42.dp
+                    )
+                    }
+                    if (bevelSection("Luz")) {
+                    CompactSlider(
+                        "Ângulo", fx.bevelAngle, -180f..180f,
+                        "${fx.bevelAngle.roundToInt()}°",
+                        { fx.bevelAngle = it; changed() },
+                        Modifier.fillMaxWidth(), snapStep = 1f,
+                        labelWidth = 80.dp, valueWidth = 42.dp
+                    )
+                    CompactSlider(
+                        "Altitude", fx.bevelAltitude, 0f..90f,
+                        "${fx.bevelAltitude.roundToInt()}°",
+                        { fx.bevelAltitude = it; changed() },
+                        Modifier.fillMaxWidth(), snapStep = 1f,
+                        labelWidth = 80.dp, valueWidth = 42.dp
+                    )
+                    Text(
+                        tr("Contorno do brilho"), fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(top = 4.dp, bottom = 4.dp)
+                    )
+                    bevelChips(
+                        listOf(
+                            "Linear" to 0, "Anel" to 1,
+                            "Cone" to 2, "Côncavo" to 3
+                        ), fx.bevelGlossContour
+                    ) { fx.bevelGlossContour = it }
+                    }
+                    if (bevelSection("Luz e sombra")) {
+                    CompactSlider(
+                        "Opacidade da luz",
+                        fx.bevelHighlightOpacity, 0f..1f,
+                        "${(fx.bevelHighlightOpacity * 100)
+                            .roundToInt()}%",
+                        { fx.bevelHighlightOpacity = it; changed() },
+                        Modifier.fillMaxWidth(), snapStep = 0.01f,
+                        labelWidth = 80.dp, valueWidth = 42.dp
+                    )
+                    bevelColors(
+                        "Cor da luz", fx.bevelHighlightColor
+                    ) { fx.bevelHighlightColor = it }
+                    CompactSlider(
+                        "Opacidade da sombra",
+                        fx.bevelShadowOpacity, 0f..1f,
+                        "${(fx.bevelShadowOpacity * 100)
+                            .roundToInt()}%",
+                        { fx.bevelShadowOpacity = it; changed() },
+                        Modifier.fillMaxWidth(), snapStep = 0.01f,
+                        labelWidth = 80.dp, valueWidth = 42.dp
+                    )
+                    bevelColors(
+                        "Cor da sombra", fx.bevelShadowColor
+                    ) { fx.bevelShadowColor = it }
+                    }
+                }
                 "Cor" -> CompactSlider(
                     "Opacidade", fx.overlayOpacity, 0f..1f,
                     "${(fx.overlayOpacity * 100).roundToInt()}%",
@@ -15325,21 +15354,185 @@ private fun EffectsPanel(editor: EditorState, onClose: () -> Unit = {}) {
                         }
                     }
                 }
-                else -> Column {
+                else -> Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    var open3d by remember(activeLayerId) {
+                        mutableStateOf("Forma")
+                    }
+                    @Composable
+                    fun section3d(title: String): Boolean {
+                        val open = open3d == title
+                        Row(
+                            Modifier.fillMaxWidth().height(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    MaterialTheme.colorScheme
+                                        .surfaceContainerHigh
+                                )
+                                .hapticClickable {
+                                    open3d = if (open) "" else title
+                                }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                tr(title), fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                if (open) Icons.Filled.ExpandLess
+                                else Icons.Filled.ExpandMore,
+                                contentDescription = tr(
+                                    if (open) "Recolher" else "Expandir"
+                                ),
+                                modifier = Modifier.size(17.dp),
+                                tint = MaterialTheme.colorScheme
+                                    .onSurfaceVariant
+                            )
+                        }
+                        return open
+                    }
+                    if (section3d("Forma")) {
                     CompactSlider(
-                        "Profundidade", fx.extrusionDepth, 1f..80f,
+                        "Profundidade", fx.extrusionDepth, 1f..120f,
                         "${fx.extrusionDepth.roundToInt()} px",
-                        { fx.extrusionDepth = it; changed() }, Modifier.fillMaxWidth()
+                        { fx.extrusionDepth = it; changed() },
+                        Modifier.fillMaxWidth(), snapStep = 1f,
+                        labelWidth = 80.dp, valueWidth = 42.dp
                     )
                     CompactSlider(
                         "Direção", fx.extrusionAngle, -180f..180f,
                         "${fx.extrusionAngle.roundToInt()}°",
-                        { fx.extrusionAngle = it; changed() }, Modifier.fillMaxWidth()
+                        { fx.extrusionAngle = it; changed() },
+                        Modifier.fillMaxWidth(), snapStep = 1f,
+                        labelWidth = 80.dp, valueWidth = 42.dp
                     )
+                    ChipGrid(
+                        listOf(45f, 90f, 135f, 180f, -45f, -90f)
+                            .map { angle ->
+                                ChipSpec(
+                                    "${angle.roundToInt()}°",
+                                    fx.extrusionAngle == angle
+                                ) {
+                                    fx.extrusionAngle = angle
+                                    changed()
+                                }
+                            }, columns = 3, chipHeight = 40.dp,
+                        contentPadding = 8.dp, fontSize = 12.sp
+                    )
+                    CompactSlider(
+                        "Afunilar", fx.extrusionTaper, -0.6f..0.6f,
+                        "${(fx.extrusionTaper * 100).roundToInt()}%",
+                        { fx.extrusionTaper = it; changed() },
+                        Modifier.fillMaxWidth(), snapStep = 0.01f,
+                        labelWidth = 80.dp, valueWidth = 42.dp
+                    )
+                    }
+                    if (section3d("Material")) {
+                    ChipGrid(
+                        listOf(
+                            "Fosco" to 0, "Metal" to 1,
+                            "Brilhante" to 2, "Plástico" to 3,
+                            "Ouro" to 4
+                        ).map { (label, value) ->
+                            ChipSpec(
+                                label, fx.extrusionMaterial == value
+                            ) {
+                                fx.extrusionMaterial = value
+                                changed()
+                            }
+                        }, columns = 2, chipHeight = 40.dp,
+                        contentPadding = 8.dp, fontSize = 12.sp
+                    )
+                    Text(
+                        tr("Cor lateral"), fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(top = 2.dp)
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement =
+                            Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            0, android.graphics.Color.BLACK,
+                            editor.colorFg, editor.colorBg
+                        ).distinct().forEach { color ->
+                            Box(
+                                Modifier.weight(1f).height(30.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (color == 0) {
+                                            MaterialTheme.colorScheme
+                                                .surfaceContainerHigh
+                                        } else Color(color)
+                                    )
+                                    .border(
+                                        if (fx.extrusionSideColor ==
+                                            color
+                                        ) 2.dp else 1.dp,
+                                        if (fx.extrusionSideColor ==
+                                            color
+                                        ) {
+                                            MaterialTheme.colorScheme
+                                                .primary
+                                        } else {
+                                            MaterialTheme.colorScheme
+                                                .outlineVariant
+                                        },
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .hapticClickable {
+                                        fx.extrusionSideColor = color
+                                        changed()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (color == 0) Text(
+                                    tr("Auto"), fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    }
+                    if (section3d("Luz")) {
+                    CompactSlider(
+                        "Ângulo da luz", fx.extrusionLightAngle,
+                        -180f..180f,
+                        "${fx.extrusionLightAngle.roundToInt()}°",
+                        { fx.extrusionLightAngle = it; changed() },
+                        Modifier.fillMaxWidth(), snapStep = 1f,
+                        labelWidth = 80.dp, valueWidth = 42.dp
+                    )
+                    CompactSlider(
+                        "Intensidade", fx.extrusionLight, 0f..1f,
+                        "${(fx.extrusionLight * 100).roundToInt()}%",
+                        { fx.extrusionLight = it; changed() },
+                        Modifier.fillMaxWidth(), snapStep = 0.01f,
+                        labelWidth = 80.dp, valueWidth = 42.dp
+                    )
+                    CompactSlider(
+                        "Brilho", fx.extrusionGloss, 0f..1f,
+                        "${(fx.extrusionGloss * 100).roundToInt()}%",
+                        { fx.extrusionGloss = it; changed() },
+                        Modifier.fillMaxWidth(), snapStep = 0.01f,
+                        labelWidth = 80.dp, valueWidth = 42.dp
+                    )
+                    }
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                Modifier.fillMaxWidth().padding(vertical = 10.dp),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -15349,10 +15542,10 @@ private fun EffectsPanel(editor: EditorState, onClose: () -> Unit = {}) {
                     editor.refresh()
                     showGallery = true
                 }) { Text(tr("Cancelar")) }
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(8.dp))
                 HapticButton(
                     onClick = { showGallery = true },
-                    modifier = Modifier.height(38.dp)
+                    modifier = Modifier.height(42.dp)
                 ) {
                     Icon(
                         Icons.Filled.Check, contentDescription = null,
@@ -15722,25 +15915,25 @@ private fun BrushLibraryPanel(editor: EditorState, onClose: () -> Unit) {
                     "Espessura", editor.brushSize, 1f..800f,
                     "${editor.brushSize.roundToInt()}px",
                     { editor.brushSize = it }, Modifier.fillMaxWidth(),
-                    labelWidth = 104.dp, valueWidth = 44.dp
+                    labelWidth = 80.dp, valueWidth = 44.dp
                 )
                 CompactSlider(
                     "Opacidade", editor.brushOpacity, 0f..1f,
                     "${(editor.brushOpacity * 100).roundToInt()}%",
                     { editor.brushOpacity = it }, Modifier.fillMaxWidth(),
-                    labelWidth = 104.dp, valueWidth = 44.dp
+                    labelWidth = 80.dp, valueWidth = 44.dp
                 )
                 CompactSlider(
                     "Dureza", editor.brushHardness, 0f..1f,
                     "${(editor.brushHardness * 100).roundToInt()}%",
                     { editor.brushHardness = it }, Modifier.fillMaxWidth(),
-                    labelWidth = 104.dp, valueWidth = 44.dp
+                    labelWidth = 80.dp, valueWidth = 44.dp
                 )
                 CompactSlider(
                     "Fluxo", editor.brushFlow, 0f..1f,
                     "${(editor.brushFlow * 100).roundToInt()}%",
                     { editor.brushFlow = it }, Modifier.fillMaxWidth(),
-                    labelWidth = 104.dp, valueWidth = 44.dp
+                    labelWidth = 80.dp, valueWidth = 44.dp
                 )
             }
             brushSection("traco", "Traço") {
@@ -15749,37 +15942,37 @@ private fun BrushLibraryPanel(editor: EditorState, onClose: () -> Unit) {
                     if (editor.brushSmoothing < 0.02f) "OFF"
                     else "${(editor.brushSmoothing * 100).roundToInt()}%",
                     { editor.brushSmoothing = it }, Modifier.fillMaxWidth(),
-                    labelWidth = 104.dp, valueWidth = 44.dp
+                    labelWidth = 80.dp, valueWidth = 44.dp
                 )
                 CompactSlider(
                     "Ponta fina", editor.brushTaper, 0f..1f,
                     "${(editor.brushTaper * 100).roundToInt()}%",
                     { editor.brushTaper = it }, Modifier.fillMaxWidth(),
-                    labelWidth = 104.dp, valueWidth = 44.dp
+                    labelWidth = 80.dp, valueWidth = 44.dp
                 )
                 CompactSlider(
                     "Espaçamento", editor.brushSpacing, 0.05f..1.5f,
                     "${(editor.brushSpacing * 100).roundToInt()}%",
                     { editor.brushSpacing = it }, Modifier.fillMaxWidth(),
-                    labelWidth = 104.dp, valueWidth = 44.dp
+                    labelWidth = 80.dp, valueWidth = 44.dp
                 )
                 CompactSlider(
                     "Textura", editor.brushTexture, 0f..1f,
                     "${(editor.brushTexture * 100).roundToInt()}%",
                     { editor.brushTexture = it }, Modifier.fillMaxWidth(),
-                    labelWidth = 104.dp, valueWidth = 44.dp
+                    labelWidth = 80.dp, valueWidth = 44.dp
                 )
                 CompactSlider(
                     "Desvanecer início", editor.brushFadeStart, 0f..0.8f,
                     "${(editor.brushFadeStart * 100).roundToInt()}%",
                     { editor.brushFadeStart = it }, Modifier.fillMaxWidth(),
-                    labelWidth = 104.dp, valueWidth = 44.dp
+                    labelWidth = 80.dp, valueWidth = 44.dp
                 )
                 CompactSlider(
                     "Desvanecer fim", editor.brushFadeEnd, 0f..0.8f,
                     "${(editor.brushFadeEnd * 100).roundToInt()}%",
                     { editor.brushFadeEnd = it }, Modifier.fillMaxWidth(),
-                    labelWidth = 104.dp, valueWidth = 44.dp
+                    labelWidth = 80.dp, valueWidth = 44.dp
                 )
             }
             brushSection("pressao", "Pressão") {
@@ -15787,7 +15980,7 @@ private fun BrushLibraryPanel(editor: EditorState, onClose: () -> Unit) {
                     "Curva pressão", editor.brushPressureCurve, 0.3f..3f,
                     String.format("%.1f", editor.brushPressureCurve),
                     { editor.brushPressureCurve = it }, Modifier.fillMaxWidth(),
-                    labelWidth = 104.dp, valueWidth = 44.dp
+                    labelWidth = 80.dp, valueWidth = 44.dp
                 )
                 Row(
                     Modifier.fillMaxWidth().height(40.dp)
@@ -15873,6 +16066,18 @@ private fun LayersPanel(
             dragIndex = null
             dragOffsetY = 0f
         }
+        if (smartSelectIndex != null &&
+            smartSelectIndex !in editor.layers.indices
+        ) smartSelectIndex = null
+        if (maskPropsIndex != null &&
+            maskPropsIndex !in editor.layers.indices
+        ) maskPropsIndex = null
+        if (editShapeIndex != null &&
+            editShapeIndex !in editor.layers.indices
+        ) editShapeIndex = null
+        if (editVectorIndex != null &&
+            editVectorIndex !in editor.layers.indices
+        ) editVectorIndex = null
     }
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
         if (editor.paintOnMask) {
@@ -15894,7 +16099,7 @@ private fun LayersPanel(
             if (editor.paintOnMask) 34.dp else 0.dp
         val baseListHeight = when {
             availableHeight != androidx.compose.ui.unit.Dp.Unspecified ->
-                (availableHeight - footerReserve).coerceIn(58.dp, 520.dp)
+                (availableHeight - footerReserve).coerceIn(58.dp, 320.dp)
             widePanel -> max(72, screenH - 310).dp
             screenH >= 700 -> (screenH * 0.50f).dp
             screenH >= 540 -> (screenH * 0.44f).dp
@@ -15907,12 +16112,16 @@ private fun LayersPanel(
                 }?.groupExpanded != false
         }
         val listHeight = minOf(
-            baseListHeight.coerceAtLeast(300.dp),
-            maxOf(visibleLayerCount.coerceAtLeast(1) * 66, 300).dp
-        )
+            baseListHeight,
+            maxOf(visibleLayerCount.coerceAtLeast(1) * 66, 132).dp
+        ).coerceAtLeast(58.dp)
         Row(modifier = Modifier.fillMaxWidth().height(listHeight)) {
+        Box(Modifier.weight(1f).fillMaxHeight()) {
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxHeight()
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                vertical = 14.dp
+            )
         ) {
             items(
                 editor.layers.indices.reversed().filter { idx ->
@@ -16161,7 +16370,7 @@ private fun LayersPanel(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .basicMarquee(
-                                        iterations = Int.MAX_VALUE,
+                                        iterations = if (selected) Int.MAX_VALUE else 0,
                                         initialDelayMillis = 1200,
                                         repeatDelayMillis = 900,
                                         velocity = 28.dp
@@ -16200,7 +16409,7 @@ private fun LayersPanel(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .basicMarquee(
-                                        iterations = Int.MAX_VALUE,
+                                        iterations = if (selected) Int.MAX_VALUE else 0,
                                         initialDelayMillis = 1200,
                                         repeatDelayMillis = 900,
                                         velocity = 24.dp
@@ -16214,8 +16423,7 @@ private fun LayersPanel(
                         if (layer.locked) {
                             HapticIconButton(
                                 onClick = {
-                                    layer.locked = false
-                                    editor.refresh()
+                                    editor.setLayerLocked(index, false)
                                 },
                                 modifier = Modifier.size(32.dp)
                             ) {
@@ -16657,6 +16865,28 @@ private fun LayersPanel(
                 }
             }
         }
+        val layersFade = if (
+            MaterialTheme.colorScheme.background.luminance() > 0.5f
+        ) MaterialTheme.colorScheme.surface else Color(0xFF141414)
+        Box(
+            Modifier.fillMaxWidth().height(18.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(layersFade, Color.Transparent)
+                    )
+                )
+        )
+        Box(
+            Modifier.fillMaxWidth().height(18.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(Color.Transparent, layersFade)
+                    )
+                )
+        )
+        }
         // Coluna lateral de ações
         Column(
             modifier = Modifier.width(54.dp).padding(start = 8.dp, end = 2.dp)
@@ -16869,8 +17099,11 @@ private fun LayersPanel(
                     AdjustmentKind.COLOR_LOOKUP ->
                         matrixBitmap(thumb, adjustmentMatrix(0f, 1f, 1.2f, -40f))
                 }
-                AdjustmentKind.entries.associate {
-                    it.name to runCatching { preset(it) }.getOrDefault(thumb)
+                AdjustmentKind.values().associate {
+                    it.name to splitPreview(
+                        thumb,
+                        runCatching { preset(it) }.getOrDefault(thumb)
+                    )
                 }
             }
             Box {
@@ -16885,7 +17118,7 @@ private fun LayersPanel(
                         ,
                     offset = androidx.compose.ui.unit.DpOffset((-236).dp, 8.dp)
                 ) {
-                    AdjustmentKind.entries.forEach { adjKind ->
+                    AdjustmentKind.values().forEach { adjKind ->
                         HapticDropdownMenuItem(
                             text = { Text(tr(adjKind.label), fontSize = 14.sp) },
                             leadingIcon = {
@@ -17009,7 +17242,15 @@ private fun LayersPanel(
                             )
                         }
                         sideItem("Excluir camada", Icons.Filled.Delete) {
-                            editor.deleteLayer(activeIndex)
+                            when {
+                                editor.layers.size <= 1 ->
+                                    toast("É a única camada")
+                                active.locked -> toast("Camada bloqueada")
+                                else -> {
+                                    editor.deleteLayer(activeIndex)
+                                    editor.paintOnMask = false
+                                }
+                            }
                         }
                     }
                 }
@@ -17024,7 +17265,7 @@ private fun LayersPanel(
             // Mesclagem + opacidade embaixo, como no ibisPaint
             Row(
                 modifier = Modifier.fillMaxWidth()
-                    .height(if (landscapePanel) 38.dp else 42.dp),
+                    .height(if (landscapePanel) 48.dp else 52.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 var blendOpen by remember { mutableStateOf(false) }
@@ -17036,12 +17277,19 @@ private fun LayersPanel(
                     }, true, Icons.Filled.ExpandMore, Modifier.fillMaxWidth())
                     EikonDropdownMenu(
                         expanded = blendOpen,
-                        onDismissRequest = { blendOpen = false },
+                        onDismissRequest = {
+                            if (active.blend != blendOriginal) {
+                                active.blend = blendOriginal
+                                editor.isDirty = true
+                                editor.refresh()
+                            }
+                            blendOpen = false
+                        },
                         modifier = Modifier.width(280.dp)
                             .heightIn(max = 344.dp)
                             
                     ) {
-                        BlendKind.entries.groupBy { it.category }.forEach {
+                        BlendKind.values().groupBy { it.category }.forEach {
                             (category, modes) ->
                             Text(
                                 tr(category), fontSize = 11.sp,
@@ -17115,7 +17363,7 @@ private fun LayersPanel(
             }
             Row(
                 modifier = Modifier.fillMaxWidth()
-                    .height(if (landscapePanel) 38.dp else 42.dp),
+                    .height(if (landscapePanel) 48.dp else 52.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -17184,7 +17432,7 @@ private fun LayersPanel(
                         } else {
                             val alpha = withContext(Dispatchers.Default) {
                                 refineSubjectAlpha(
-                                    result, editor.docW, editor.docH, 0.5f, 2f
+                                    result, editor.docW, editor.docH, 0.5f, 1f, src
                                 )
                             }
                             editor.selectFromAlphaBytes(alpha, invert)
@@ -17509,30 +17757,9 @@ private fun LayersPanel(
         )
     }
 }
-private enum class AdjustKind(val label: String) {
-    BASICO("Básico"), NIVEIS("Níveis"), CURVAS("Curvas"), EXPOSICAO("Exposição"),
-    POSTERIZAR("Posterizar"), LIMIAR("Limiar"), INVERTER("Inverter"),
-    CINZA("Cinza"), SEPIA("Sépia"), COLORIZAR("Colorizar"),
-    MAPA("Mapa de degradê"), DUOTOM("Duotom"), SELETIVA("Cor seletiva"),
-    SUBSTITUIR("Substituir cor"), AUTO_TOM("Tom automático"),
-    AUTO_COR("Cor automática"), CLARIDADE("Claridade"),
-    NEVOA("Remover névoa")
-}
 
-private fun previewSource(editor: EditorState): Pair<Bitmap, Float>? {
-    val src = editor.activeCopy() ?: return null
-    val maxDim = 720
-    val largest = max(src.width, src.height)
-    if (largest <= maxDim) return src to 1f
-    val scale = maxDim.toFloat() / largest
-    val scaled = Bitmap.createScaledBitmap(
-        src,
-        max(1, (src.width * scale).roundToInt()),
-        max(1, (src.height * scale).roundToInt()),
-        true
-    )
-    return scaled to scale
-}
+private fun previewSource(editor: EditorState): Pair<Bitmap, Float>? =
+    editor.activePreviewCopy(720)
 
 @Composable
 private fun HistogramView(editor: EditorState) {
@@ -17587,19 +17814,20 @@ private fun AdjustPanel(
     onClose: () -> Unit
 ) {
     val dragHaptic = rememberHapticClick()
-    var kind by remember { mutableStateOf(AdjustKind.BASICO) }
-    var showGallery by remember { mutableStateOf(true) }
-    var brightness by remember { mutableFloatStateOf(0f) }
-    var contrast by remember { mutableFloatStateOf(0f) }
-    var saturation by remember { mutableFloatStateOf(0f) }
-    var clarity by remember { mutableFloatStateOf(0f) }
-    var dehaze by remember { mutableFloatStateOf(0f) }
-    var hue by remember { mutableFloatStateOf(0f) }
-    var black by remember { mutableFloatStateOf(0f) }
-    var white by remember { mutableFloatStateOf(1f) }
-    var gamma by remember { mutableFloatStateOf(1f) }
-    var curveChannel by remember { mutableIntStateOf(0) }
-    var curveValues by remember { mutableStateOf(List(12) { 0f }) }
+    val activeLayerId = editor.active?.id ?: -1
+    var kind by remember(activeLayerId) { mutableStateOf(AdjustKind.BASICO) }
+    var showGallery by remember(activeLayerId) { mutableStateOf(true) }
+    var brightness by remember(activeLayerId) { mutableFloatStateOf(0f) }
+    var contrast by remember(activeLayerId) { mutableFloatStateOf(0f) }
+    var saturation by remember(activeLayerId) { mutableFloatStateOf(0f) }
+    var clarity by remember(activeLayerId) { mutableFloatStateOf(0f) }
+    var dehaze by remember(activeLayerId) { mutableFloatStateOf(0f) }
+    var hue by remember(activeLayerId) { mutableFloatStateOf(0f) }
+    var black by remember(activeLayerId) { mutableFloatStateOf(0f) }
+    var white by remember(activeLayerId) { mutableFloatStateOf(1f) }
+    var gamma by remember(activeLayerId) { mutableFloatStateOf(1f) }
+    var curveChannel by remember(activeLayerId) { mutableIntStateOf(0) }
+    var curveValues by remember(activeLayerId) { mutableStateOf(List(12) { 0f }) }
     fun curvePts(channel: Int): List<Pair<Float, Float>> = listOf(
         0f to 0f,
         0.25f to (0.25f + curveValues[channel * 3] * 0.5f).coerceIn(0f, 1f),
@@ -17607,14 +17835,14 @@ private fun AdjustPanel(
         0.75f to (0.75f + curveValues[channel * 3 + 2] * 0.5f).coerceIn(0f, 1f),
         1f to 1f
     )
-    var exposure by remember { mutableFloatStateOf(0f) }
-    var posterize by remember { mutableFloatStateOf(8f) }
-    var threshold by remember { mutableFloatStateOf(0.5f) }
-    var colorizeHue by remember { mutableFloatStateOf(210f) }
-    var colorizeSat by remember { mutableFloatStateOf(0.55f) }
-    var colorizeLight by remember { mutableFloatStateOf(0f) }
-    var selectiveShift by remember { mutableFloatStateOf(40f) }
-    var replaceTolerance by remember { mutableFloatStateOf(0.25f) }
+    var exposure by remember(activeLayerId) { mutableFloatStateOf(0f) }
+    var posterize by remember(activeLayerId) { mutableFloatStateOf(8f) }
+    var threshold by remember(activeLayerId) { mutableFloatStateOf(0.5f) }
+    var colorizeHue by remember(activeLayerId) { mutableFloatStateOf(210f) }
+    var colorizeSat by remember(activeLayerId) { mutableFloatStateOf(0.55f) }
+    var colorizeLight by remember(activeLayerId) { mutableFloatStateOf(0f) }
+    var selectiveShift by remember(activeLayerId) { mutableFloatStateOf(40f) }
+    var replaceTolerance by remember(activeLayerId) { mutableFloatStateOf(0.25f) }
     val scope = rememberCoroutineScope()
 
     fun matrixFor(k: AdjustKind): ColorMatrix? = when (k) {
@@ -17678,7 +17906,7 @@ private fun AdjustPanel(
     }
 
     val adjustThumbs = rememberPresetThumbs(
-        listOf(editor.tick, editor.activeIndex, editor.colorFg, editor.colorBg)
+        listOf(editor.colorFg, editor.colorBg)
     ) {
         val thumb = thumbSource(editor) ?: return@rememberPresetThumbs emptyMap()
         fun preset(k: AdjustKind): Bitmap = when (k) {
@@ -17707,11 +17935,24 @@ private fun AdjustPanel(
             AdjustKind.CLARIDADE -> clarityBitmap(thumb, 0.7f)
             AdjustKind.NEVOA -> dehazeBitmap(thumb, 0.7f)
         }
-        AdjustKind.entries.associate { it.name to runCatching { preset(it) }.getOrDefault(thumb) }
+        val adjustKinds = listOf(
+            AdjustKind.BASICO, AdjustKind.NIVEIS, AdjustKind.CURVAS,
+            AdjustKind.EXPOSICAO, AdjustKind.POSTERIZAR,
+            AdjustKind.LIMIAR, AdjustKind.INVERTER, AdjustKind.CINZA,
+            AdjustKind.SEPIA, AdjustKind.COLORIZAR, AdjustKind.MAPA,
+            AdjustKind.DUOTOM, AdjustKind.SELETIVA,
+            AdjustKind.SUBSTITUIR, AdjustKind.AUTO_TOM,
+            AdjustKind.AUTO_COR, AdjustKind.CLARIDADE, AdjustKind.NEVOA
+        )
+        adjustKinds.associate { ak ->
+            ak.toString() to splitPreview(
+                thumb, runCatching { preset(ak) }.getOrDefault(thumb)
+            )
+        }
     }
 
     DisposableEffect(Unit) { onDispose { setPreview(null) } }
-    LaunchedEffect(editor.activeIndex, editor.tick) {
+    LaunchedEffect(activeLayerId, editor.tick) {
         if (editor.active?.adjustment != null) {
             setPreview(null)
             return@LaunchedEffect
@@ -17730,6 +17971,7 @@ private fun AdjustPanel(
                 replaceTolerance, editor.colorFg, editor.colorBg, clarity, dehaze
             )
         }.collectLatest {
+            delay(16)
             if (showGallery) {
                 setPreview(null)
                 return@collectLatest
@@ -17803,7 +18045,7 @@ private fun AdjustPanel(
                         editor.isDirty = true
                         editor.refresh()
                     },
-                    Modifier.fillMaxWidth(), labelWidth = 104.dp, valueWidth = 44.dp
+                    Modifier.fillMaxWidth(), labelWidth = 80.dp, valueWidth = 44.dp
                 )
             }
             if (labels.isEmpty()) {
@@ -17865,7 +18107,7 @@ private fun AdjustPanel(
             HintText("Nenhuma camada ativa")
         }
         PresetThumbGrid(
-            items = AdjustKind.entries.map { Triple(it.name, it.label, kind == it) },
+            items = AdjustKind.values().map { Triple(it.name, it.label, kind == it) },
             thumbs = adjustThumbs,
             onClick = { name ->
                 kind = AdjustKind.valueOf(name)
@@ -18150,17 +18392,19 @@ private fun AdjustPanel(
 private fun FiltersPanel(
     editor: EditorState,
     setPreview: (Bitmap?) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onOpenAdjust: () -> Unit = {}
 ) {
-    var selected by remember { mutableStateOf("Desfoque") }
-    var showGallery by remember { mutableStateOf(true) }
-    var blurRadius by remember { mutableFloatStateOf(18f) }
-    var sharpenAmount by remember { mutableFloatStateOf(1f) }
-    var noiseAmount by remember { mutableFloatStateOf(0.3f) }
-    var pixelBlock by remember { mutableFloatStateOf(12f) }
-    var vignetteAmount by remember { mutableFloatStateOf(0.55f) }
-    var aberrationAmount by remember { mutableFloatStateOf(8f) }
-    var blurAngle by remember { mutableFloatStateOf(30f) }
+    val activeLayerId = editor.active?.id ?: -1
+    var selected by remember(activeLayerId) { mutableStateOf("Desfoque") }
+    var showGallery by remember(activeLayerId) { mutableStateOf(true) }
+    var blurRadius by remember(activeLayerId) { mutableFloatStateOf(18f) }
+    var sharpenAmount by remember(activeLayerId) { mutableFloatStateOf(1f) }
+    var noiseAmount by remember(activeLayerId) { mutableFloatStateOf(0.3f) }
+    var pixelBlock by remember(activeLayerId) { mutableFloatStateOf(12f) }
+    var vignetteAmount by remember(activeLayerId) { mutableFloatStateOf(0.55f) }
+    var aberrationAmount by remember(activeLayerId) { mutableFloatStateOf(8f) }
+    var blurAngle by remember(activeLayerId) { mutableFloatStateOf(30f) }
     val scope = rememberCoroutineScope()
     val builtIns = listOf(
         "Desfoque", "Desfoque caixa", "Desfoque radial", "Desfoque zoom",
@@ -18190,11 +18434,11 @@ private fun FiltersPanel(
     val reeditableName = editor.active?.smartFilterName?.takeIf {
         it in builtIns || it in FILTER_NAMES
     }
-    var bgSensitivity by remember { mutableFloatStateOf(0.5f) }
-    var bgFeather by remember { mutableFloatStateOf(2f) }
-    var bgStatus by remember { mutableStateOf<String?>(null) }
-    var bgBusy by remember { mutableStateOf(false) }
-    var bgResult by remember { mutableStateOf<SubjectMaskResult?>(null) }
+    var bgSensitivity by remember(activeLayerId) { mutableFloatStateOf(0.5f) }
+    var bgFeather by remember(activeLayerId) { mutableFloatStateOf(2f) }
+    var bgStatus by remember(activeLayerId) { mutableStateOf<String?>(null) }
+    var bgBusy by remember(activeLayerId) { mutableStateOf(false) }
+    var bgResult by remember(activeLayerId) { mutableStateOf<SubjectMaskResult?>(null) }
     val filterContext = LocalContext.current
     val filterPrefs = remember {
         filterContext.getSharedPreferences(
@@ -18253,29 +18497,29 @@ private fun FiltersPanel(
     }
 
     val filterThumbs = rememberPresetThumbs(
-        listOf(
-            editor.tick, editor.activeIndex, blurRadius.roundToInt(),
-            (sharpenAmount * 10).roundToInt(), (noiseAmount * 20).roundToInt(),
-            pixelBlock.roundToInt(), (vignetteAmount * 20).roundToInt(),
-            aberrationAmount.roundToInt(), blurAngle.roundToInt()
-        )
+        listOf(editor.colorFg, editor.colorBg)
     ) {
         val thumb = thumbSource(editor) ?: return@rememberPresetThumbs emptyMap()
         val scale = 112f / max(1, min(editor.docW, editor.docH)).toFloat()
         val out = mutableMapOf<String, Bitmap>()
         builtIns.forEach { name ->
-            out[name] = runCatching {
-                bitmapFor(name, thumb, max(scale, 0.08f))
-            }.getOrDefault(thumb)
+            out[name] = splitPreview(
+                thumb, runCatching {
+                    bitmapFor(name, thumb, max(scale, 0.08f))
+                }.getOrDefault(thumb)
+            )
         }
         FILTER_NAMES.forEach { name ->
-            out[name] = runCatching { matrixBitmap(thumb, filterMatrix(name)) }
-                .getOrDefault(thumb)
+            out[name] = splitPreview(
+                thumb, runCatching {
+                    matrixBitmap(thumb, filterMatrix(name))
+                }.getOrDefault(thumb)
+            )
         }
-        out["Ampliar 2x"] = runCatching {
+        out["Ampliar 2x"] = splitPreview(thumb, runCatching {
             sharpenBitmap(thumb, 0.6f)
-        }.getOrDefault(thumb)
-        out["Remover fundo"] = runCatching {
+        }.getOrDefault(thumb))
+        out["Remover fundo"] = splitPreview(thumb, runCatching {
             val w = thumb.width; val h = thumb.height
             val pixels = IntArray(w * h)
             thumb.getPixels(pixels, 0, w, 0, 0, w, h)
@@ -18297,8 +18541,8 @@ private fun FiltersPanel(
                 )
             }
             Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
-        }.getOrDefault(thumb)
-        out["Frequências"] = runCatching {
+        }.getOrDefault(thumb))
+        out["Frequências"] = splitPreview(thumb, runCatching {
             val low = blurBitmap(thumb, 4)
             val high = sharpenBitmap(thumb, 1.4f)
             val combined = Bitmap.createBitmap(thumb.width, thumb.height, Bitmap.Config.ARGB_8888)
@@ -18309,12 +18553,12 @@ private fun FiltersPanel(
             canvas.drawBitmap(high, 0f, 0f, null)
             canvas.restore()
             combined
-        }.getOrDefault(thumb)
+        }.getOrDefault(thumb))
         out
     }
 
     DisposableEffect(Unit) { onDispose { setPreview(null) } }
-    LaunchedEffect(editor.activeIndex, editor.tick, selected) {
+    LaunchedEffect(activeLayerId, editor.tick, selected) {
         val source = withContext(Dispatchers.Default) {
             if (selected == editor.active?.smartFilterName &&
                 editor.active?.smartFilterSource != null
@@ -18342,6 +18586,7 @@ private fun FiltersPanel(
         snapshotFlow {
             listOf(showGallery, selected, blurRadius, sharpenAmount, noiseAmount, pixelBlock, blurAngle, vignetteAmount, aberrationAmount)
         }.collectLatest {
+            delay(16)
             if (showGallery || selected == "Remover fundo" || selected == "Frequências") {
                 setPreview(null)
                 return@collectLatest
@@ -18361,6 +18606,19 @@ private fun FiltersPanel(
     ) {
         if (editor.active == null) {
             HintText("Nenhuma camada ativa")
+        }
+        if (showGallery) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(Modifier.weight(1f)) {
+                    SmallChipFill("Filtros", true, {})
+                }
+                Box(Modifier.weight(1f)) {
+                    SmallChipFill("Ajustes", false, onOpenAdjust)
+                }
+            }
         }
         if (showGallery) {
         var filterCategory by remember { mutableStateOf("Tudo") }
@@ -18585,7 +18843,7 @@ private fun FiltersPanel(
                                     val alpha = withContext(Dispatchers.Default) {
                                         refineSubjectAlpha(
                                             result, editor.docW, editor.docH,
-                                            bgSensitivity, bgFeather
+                                            bgSensitivity, bgFeather, src
                                         )
                                     }
                                     val preview = editor.activeCopy()
@@ -18626,12 +18884,13 @@ private fun FiltersPanel(
                                 withLoading(
                                     "Aplicando filtro. Espere um pouco"
                                 ) {
+                                    val src = editor.activeCopy()
                                     val alpha = withContext(
                                         Dispatchers.Default
                                     ) {
                                         refineSubjectAlpha(
                                             result, editor.docW, editor.docH,
-                                            bgSensitivity, bgFeather
+                                            bgSensitivity, bgFeather, src
                                         )
                                     }
                                     editor.setActiveMaskFromAlpha(
@@ -18823,7 +19082,7 @@ private fun HistoryPanel(editor: EditorState) {
                 modifier = Modifier.padding(bottom = 4.dp)
             )
             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
-                items(labels.reversed().withIndex().toList()) { (distanceIndex, label) ->
+                items(labels.reversed().withIndex().toList(), key = { it.index }) { (distanceIndex, label) ->
                     val distance = distanceIndex + 1
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -18860,7 +19119,7 @@ private fun HistoryPanel(editor: EditorState) {
                                 else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                if (distance == 1) tr("atual") else "-$distance",
+                                "-$distance",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -20486,7 +20745,10 @@ private fun TextEditBar(
     val context = LocalContext.current
     val dragHaptic = rememberHapticClick()
     val textScope = rememberCoroutineScope()
-    var importedFonts by remember { mutableStateOf(loadImportedFonts(context)) }
+    val importedFonts = FontRegistry.orderedNames()
+    LaunchedEffect(index) {
+        withContext(Dispatchers.IO) { loadImportedFonts(context) }
+    }
     var favoritesOnly by remember { mutableStateOf(false) }
     var showTextColor by remember { mutableStateOf(false) }
     var textPanelCollapsed by remember { mutableStateOf(false) }
@@ -20494,6 +20756,7 @@ private fun TextEditBar(
     var transformMode by remember { mutableStateOf(false) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val liveTick = editor.textPreviewTick
+    val textTick = editor.tick
     LaunchedEffect(editor.textTransforming) {
         if (editor.textTransforming) transformMode = true
     }
@@ -20529,7 +20792,7 @@ private fun TextEditBar(
                     val (imported, skipped) = withContext(Dispatchers.IO) {
                         importFonts(context, uris)
                     }
-                    importedFonts = loadImportedFonts(context)
+                    loadImportedFonts(context)
                     if (imported.isNotEmpty()) {
                         editor.liveUpdateText(index) {
                             it.fontName = imported.first()
@@ -21596,7 +21859,7 @@ private fun ProfileDialog(
                         ) { category = id }
                     },
                     columns = 3,
-                    chipHeight = 38.dp,
+                    chipHeight = 40.dp,
                     contentPadding = 6.dp,
                     iconSize = 15.dp,
                     fontSize = 12.5.sp

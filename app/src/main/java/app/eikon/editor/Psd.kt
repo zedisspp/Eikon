@@ -63,6 +63,140 @@ private class PsdWriter {
     fun toByteArray() = out.toByteArray()
 }
 
+private fun PsdWriter.f64(v: Double) {
+    val bits = v.toRawBits()
+    for (shift in 56 downTo 0 step 8) u8((bits shr shift).toInt())
+}
+
+private fun PsdWriter.keyId(key: String) {
+    if (key.length == 4) {
+        u32(0)
+        ascii(key)
+    } else {
+        u32(key.length.toLong())
+        ascii(key)
+    }
+}
+
+private fun PsdWriter.unicodeName(name: String) {
+    u32((name.length + 1).toLong())
+    for (ch in name) u16(ch.code)
+    u16(0)
+}
+
+private fun descriptorBlendValue(kind: BlendKind): String = when (kind) {
+    BlendKind.MULTIPLY -> "Mltp"
+    BlendKind.SCREEN -> "Scrn"
+    BlendKind.OVERLAY -> "Ovrl"
+    BlendKind.DARKEN -> "Drkn"
+    BlendKind.LIGHTEN -> "Lghn"
+    BlendKind.COLOR_DODGE -> "CDdg"
+    BlendKind.COLOR_BURN -> "CBrn"
+    BlendKind.HARD_LIGHT -> "HrdL"
+    BlendKind.SOFT_LIGHT -> "SftL"
+    BlendKind.DIFFERENCE -> "Dfrn"
+    BlendKind.EXCLUSION -> "Xclu"
+    BlendKind.HUE -> "H   "
+    BlendKind.SATURATION -> "Strt"
+    BlendKind.COLOR -> "Clr "
+    BlendKind.LUMINOSITY -> "Lmns"
+    BlendKind.DISSOLVE -> "Dslv"
+    BlendKind.ADD -> "LnrD"
+    BlendKind.LINEAR_BURN -> "LnrB"
+    BlendKind.VIVID_LIGHT -> "VvdL"
+    BlendKind.LINEAR_LIGHT -> "LnrL"
+    BlendKind.PIN_LIGHT -> "PnL "
+    BlendKind.HARD_MIX -> "HrdM"
+    BlendKind.SUBTRACT -> "Sbtr"
+    BlendKind.DIVIDE -> "Dvde"
+    BlendKind.DARKER_COLOR -> "DrkC"
+    BlendKind.LIGHTER_COLOR -> "LgC "
+    else -> "Nrml"
+}
+
+// lfx2 layer-effects block carrying the bevel (ebbl) so Photoshop
+// and Eikon itself can re-edit it after a PSD round-trip.
+private fun bevelLfx2Block(fx: LayerEffects): ByteArray {
+    val w = PsdWriter()
+    w.u32(0)
+    w.u32(16)
+    w.unicodeName("")
+    w.keyId("null")
+    w.u32(2)
+    w.keyId("masterFXSwitch")
+    w.ascii("bool")
+    w.u8(1)
+    w.keyId("ebbl")
+    w.ascii("Objc")
+    w.unicodeName("")
+    w.keyId("ebbl")
+    w.u32(17)
+    fun boolItem(key: String, value: Boolean) {
+        w.keyId(key); w.ascii("bool"); w.u8(if (value) 1 else 0)
+    }
+    fun enumItem(key: String, type: String, value: String) {
+        w.keyId(key); w.ascii("enum"); w.keyId(type); w.keyId(value)
+    }
+    fun unitItem(key: String, unit: String, value: Double) {
+        w.keyId(key); w.ascii("UntF"); w.ascii(unit); w.f64(value)
+    }
+    fun colorItem(key: String, color: Int) {
+        w.keyId(key); w.ascii("Objc")
+        w.unicodeName("")
+        w.keyId("RGBC")
+        w.u32(3)
+        w.keyId("Rd  "); w.ascii("doub")
+        w.f64(Color.red(color).toDouble())
+        w.keyId("Grn "); w.ascii("doub")
+        w.f64(Color.green(color).toDouble())
+        w.keyId("Bl  "); w.ascii("doub")
+        w.f64(Color.blue(color).toDouble())
+    }
+    boolItem("enab", fx.bevelOn)
+    enumItem(
+        "bvlS", "bvlS", when (fx.bevelStyle.coerceIn(0, 3)) {
+            0 -> "OtrB"
+            2 -> "Embs"
+            3 -> "PlEb"
+            else -> "InrB"
+        }
+    )
+    enumItem(
+        "bvlT", "bvlT", when (fx.bevelTechnique.coerceIn(0, 2)) {
+            1 -> "ChBL"
+            2 -> "ChSL"
+            else -> "SfBL"
+        }
+    )
+    enumItem(
+        "bvlD", "bvlD", if (fx.bevelDirection == 1) "Out " else "In  "
+    )
+    unitItem("srgR", "#Prc", fx.bevelDepth.toDouble())
+    unitItem("blur", "#Pxl", fx.bevelSize.toDouble())
+    unitItem("sftn", "#Pxl", fx.bevelSoften.toDouble())
+    unitItem("lagl", "#Ang", fx.bevelAngle.toDouble())
+    unitItem("Lald", "#Ang", fx.bevelAltitude.toDouble())
+    enumItem(
+        "hglM", "BlnM", descriptorBlendValue(fx.bevelHighlightBlend)
+    )
+    colorItem("hglC", fx.bevelHighlightColor)
+    unitItem(
+        "hglO", "#Prc",
+        fx.bevelHighlightOpacity.coerceIn(0f, 1f) * 100.0
+    )
+    enumItem(
+        "sdwM", "BlnM", descriptorBlendValue(fx.bevelShadowBlend)
+    )
+    colorItem("sdwC", fx.bevelShadowColor)
+    unitItem(
+        "sdwO", "#Prc",
+        fx.bevelShadowOpacity.coerceIn(0f, 1f) * 100.0
+    )
+    boolItem("useG", false)
+    boolItem("uglg", false)
+    return w.toByteArray()
+}
+
 private fun packBitsRow(row: ByteArray): ByteArray {
     val out = ByteArrayOutputStream()
     var i = 0
@@ -315,6 +449,14 @@ fun encodePsd(docW: Int, docH: Int, layers: List<PsdLayerData>, composite: IntAr
             extra.ascii("lspf")
             extra.u32(4)
             extra.u32(0x8000000FL)
+        }
+        layer.effects?.takeIf { it.bevelOn }?.let { fx ->
+            val lfx2 = bevelLfx2Block(fx)
+            extra.ascii("8BIM")
+            extra.ascii("lfx2")
+            extra.u32(lfx2.size.toLong())
+            extra.bytes(lfx2)
+            if (lfx2.size % 2 == 1) extra.u8(0)
         }
         val extraBytes = extra.toByteArray()
         layerInfo.u32(extraBytes.size.toLong())
@@ -1879,7 +2021,8 @@ fun editorToPsdBytes(editor: EditorState): ByteArray {
         }
         PsdLayerData(
             layer.name, pixels, layer.opacity, blendKeyOf(layer.blend),
-            layer.visible, layer.locked, maskAlpha, layer.clipped
+            layer.visible, layer.locked, maskAlpha, layer.clipped,
+            effects = layer.effects.takeIf { it.bevelOn }
         )
     }
     val compositeBitmap = editor.composite()
